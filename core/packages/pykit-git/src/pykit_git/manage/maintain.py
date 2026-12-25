@@ -13,16 +13,12 @@ class Maintainer(Protocol):
 
     def gc(self) -> None:
         """Run repository garbage collection."""
-        ...
 
     def prune(self) -> None:
         """Prune unreachable objects."""
-        ...
 
     def fsck(self) -> None:
         """Check repository integrity."""
-        ...
 
     def clean(self, opts: CleanOptions | None = None) -> list[str]:
         """Clean untracked files and return removed paths."""
-        ...

@@ -17,21 +17,21 @@ packages = ["src/pykit_dataset"]
 
 [project.optional-dependencies]
 huggingface = [
-    "datasets",
+    "datasets>=5.0.1",
     "huggingface-hub",
-    "Pillow",
+    "Pillow>=13.0.0",
 ]
 kaggle = [
     "kagglehub",
 ]
 web = [
     "httpx",
-    "Pillow",
+    "Pillow>=13.0.0",
 ]
 all = [
-    "datasets",
+    "datasets>=5.0.1",
     "huggingface-hub",
     "kagglehub",
     "httpx",
-    "Pillow",
+    "Pillow>=13.0.0",
 ]

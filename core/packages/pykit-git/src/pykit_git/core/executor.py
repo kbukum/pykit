@@ -11,4 +11,3 @@ class Executor(Protocol):
 
     def exec(self, *args: str) -> bytes:
         """Run a command and return raw stdout bytes."""
-        ...

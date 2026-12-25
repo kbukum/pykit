@@ -13,4 +13,3 @@ class TokenProvider(Protocol):
 
     def get_token(self, remote: str) -> Token | None:
         """Return a token for a remote, if one is available."""
-        ...

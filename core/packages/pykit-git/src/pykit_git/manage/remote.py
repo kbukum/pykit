@@ -14,16 +14,12 @@ class RemoteManager(Protocol):
 
     def list_remotes(self) -> list[Remote]:
         """Return configured remotes."""
-        ...
 
     def fetch(self, remote: str, opts: FetchOptions | None = None) -> None:
         """Fetch refs from a remote."""
-        ...
 
     def push(self, remote: str, opts: PushOptions | None = None) -> None:
         """Push refs to a remote."""
-        ...
 
     def tracking_branch(self, branch: str) -> str:
         """Return the upstream branch tracked by a local branch."""
-        ...

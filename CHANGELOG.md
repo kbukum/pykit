@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Updated vulnerable optional dependencies (Pillow, datasets, aiohttp, filelock, fsspec); `pykit-dataset` now requires `datasets>=5.0.1` and `Pillow>=13.0.0`.
+- Removed the orphan root `uv.lock`; `core/uv.lock` and `contrib/uv.lock` are the only lockfiles.
+
 ### Added — Documentation & Project Hygiene
 - `CODE_OF_CONDUCT.md` — Contributor Covenant v2.1 (cross-sibling parity).
 - `SECURITY.md` — vulnerability disclosure policy, supply-chain section
