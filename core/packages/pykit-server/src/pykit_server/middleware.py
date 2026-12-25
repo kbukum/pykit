@@ -341,18 +341,15 @@ class RateLimiter:
         if cleanup_task is None:
             return
         if cleanup_task.done():
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 cleanup_task.result()
-            except asyncio.CancelledError:
-                pass
             self._cleanup_task = None
             return
 
         def _cleanup_finished(task: asyncio.Task[None]) -> None:
             try:
-                task.result()
-            except asyncio.CancelledError:
-                pass
+                with contextlib.suppress(asyncio.CancelledError):
+                    task.result()
             finally:
                 if self._cleanup_task is task:
                     self._cleanup_task = None

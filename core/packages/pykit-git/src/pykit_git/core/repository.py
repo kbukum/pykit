@@ -15,16 +15,12 @@ class Repository(Protocol):
     @property
     def root(self) -> Path:
         """Absolute path to the repository root."""
-        ...
 
     def head(self) -> Reference:
         """Return the reference that HEAD points to."""
-        ...
 
     def resolve_ref(self, refname: str) -> Oid:
         """Resolve a ref name to an OID."""
-        ...
 
     def is_dirty(self) -> bool:
         """Report whether the working tree has uncommitted changes."""
-        ...

@@ -13,12 +13,9 @@ class Differ(Protocol):
 
     def diff(self, from_ref: str, to_ref: str) -> list[DiffEntry]:
         """Return file changes between two refs."""
-        ...
 
     def diff_stats(self, from_ref: str, to_ref: str) -> DiffStats:
         """Return aggregated statistics for changes between two refs."""
-        ...
 
     def status(self) -> list[StatusEntry]:
         """Return the working tree status."""
-        ...

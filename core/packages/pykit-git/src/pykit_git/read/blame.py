@@ -14,4 +14,3 @@ class Blamer(Protocol):
 
     def blame(self, revision: str, path: str, opts: BlameOptions | None = None) -> list[BlameLine]:
         """Return line-level attribution for a file."""
-        ...
