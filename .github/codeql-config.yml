@@ -10,6 +10,11 @@ queries:
   - uses: security-and-quality
 
 query-filters:
+  # Ruff F401 already rejects unused imports; CodeQL misreports names used only
+  # as subscripted base classes.
+  - exclude:
+      id: py/unused-import
+
   # await expressions used for side-effects (task completion, async lifecycle)
   # are flagged as "ineffectual" because the return value is discarded, but the
   # await IS the intended effect.

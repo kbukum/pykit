@@ -140,10 +140,10 @@ def _encode_message(msg: Message) -> dict[str, Any]:
                     for tool_call in tool_calls
                 ]
             return encoded
-        case SystemMessage(content=content):
-            return {"role": "system", "content": content}
-        case ToolResultMessage(tool_use_id=tool_use_id, content=content):
-            return {"role": "tool", "content": content, "tool_call_id": tool_use_id}
+        case SystemMessage(content=system_text):
+            return {"role": "system", "content": system_text}
+        case ToolResultMessage(tool_use_id=tool_use_id, content=result_text):
+            return {"role": "tool", "content": result_text, "tool_call_id": tool_use_id}
         case _:
             raise ValueError(f"Unsupported OpenAI message type: {type(msg).__name__}")
 
