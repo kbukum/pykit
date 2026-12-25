@@ -44,7 +44,7 @@ class ResizeTransform:
 
         try:
             img = Image.open(io.BytesIO(item.content)).convert("RGB")
-            img = img.resize((self._width, self._height), Image.LANCZOS)
+            img = img.resize((self._width, self._height), Image.Resampling.LANCZOS)
             buf = io.BytesIO()
             img.save(buf, format="JPEG", quality=self._quality)
             return DataItem(
