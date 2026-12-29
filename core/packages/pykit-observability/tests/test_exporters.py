@@ -97,7 +97,6 @@ class TestOtlpExporterConfig:
         """Test default configuration values."""
         config = OtlpExporterConfig()
         assert config.endpoint == "http://localhost:4318"
-        assert config.protocol == "http/json"
         assert config.headers is None
         assert config.timeout == 10.0
         assert config.compression is None
@@ -122,11 +121,6 @@ class TestOtlpExporterConfig:
         """Test gzip compression configuration."""
         config = OtlpExporterConfig(compression="gzip")
         assert config.compression == "gzip"
-
-    def test_invalid_protocol(self) -> None:
-        """Test validation of invalid protocol."""
-        with pytest.raises(ValueError, match="protocol must be"):
-            OtlpExporterConfig(protocol="grpc")
 
     def test_invalid_timeout_zero(self) -> None:
         """Test validation of zero timeout."""

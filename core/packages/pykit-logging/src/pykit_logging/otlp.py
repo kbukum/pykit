@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit, urlunsplit
 
 import structlog
 
@@ -109,7 +110,7 @@ class OTLPConfig:
         enabled: Whether OTLP export is active.
         endpoint: Collector endpoint URL.
         protocol: Transport protocol — ``"grpc"`` or ``"http"``.
-        insecure: Disable TLS verification (development only).
+        insecure: Plaintext gRPC (development only). Ignored for HTTP.
         headers: Extra headers sent with every export request.
     """
 
@@ -211,19 +212,23 @@ class OTLPLogBridge:
     def _create_exporter(config: OTLPConfig) -> Any:
         """Instantiate the OTLP exporter matching *config.protocol*.
 
+        ``insecure`` applies to gRPC only; over HTTP the URL scheme selects TLS,
+        and ``/v1/logs`` is appended to an endpoint without a path.
+
         Args:
             config: OTLP configuration.
 
         Returns:
             An exporter instance.
         """
-        exporter_cls = _get_http_exporter() if config.protocol == "http" else _get_grpc_exporter()
+        headers = config.headers or None
+        if config.protocol != "http":
+            return _get_grpc_exporter()(endpoint=config.endpoint, insecure=config.insecure, headers=headers)
 
-        return exporter_cls(
-            endpoint=config.endpoint,
-            insecure=config.insecure,
-            headers=config.headers or None,
-        )
+        parts = urlsplit(config.endpoint)
+        if parts.path in ("", "/"):
+            parts = parts._replace(path="/v1/logs")
+        return _get_http_exporter()(endpoint=urlunsplit(parts), headers=headers)
 
 
 def _sanitize_attributes(fields: dict[str, Any]) -> dict[str, str | int | float | bool]:
