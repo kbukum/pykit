@@ -8,11 +8,14 @@ from typing import Literal, Protocol, runtime_checkable
 
 from pykit_authz.errors import PermissionDeniedError
 from pykit_authz.matcher import match_any
+from pykit_errors import AppError
 
 AttributeValue = str | int | float | bool
 Attributes = Mapping[str, AttributeValue]
-AttributeSource = Literal["subject", "resource", "context"]
+AttributeSource = Literal["subject", "resource"]
 ConditionOperator = Literal["equals", "not_equals", "one_of"]
+_SOURCES = ("subject", "resource")
+_OPERATORS = ("equals", "not_equals", "one_of")
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +66,13 @@ class Condition:
 
     Reads an attribute from *source* at *key* and applies *operator* against
     *values*.  Optionally compares against another attribute via *compare_source*
-    and *compare_key* instead of literal *values*.
+    and *compare_key* (``equals`` / ``not_equals``) instead of literal *values*.
+
+    A condition on a missing attribute is indeterminate: it never satisfies an
+    allow rule and never exempts a request from a deny rule.
+
+    Raises:
+        AppError: If the source, operator or operands are malformed.
     """
 
     source: AttributeSource
@@ -73,28 +82,42 @@ class Condition:
     compare_source: AttributeSource | None = None
     compare_key: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.source not in _SOURCES or self.compare_source not in (None, *_SOURCES):
+            raise AppError.invalid_input("source", f"attribute source must be one of {_SOURCES}")
+        if self.operator not in _OPERATORS:
+            raise AppError.invalid_input("operator", f"operator must be one of {_OPERATORS}")
+        if not self.key or self.compare_key == "":
+            raise AppError.invalid_input("key", "attribute keys must be non-empty")
+        if (self.compare_source is None) != (self.compare_key is None):
+            raise AppError.invalid_input("compare_key", "compare_source and compare_key go together")
+        if self.compare_source is not None:
+            if self.values or self.operator == "one_of":
+                raise AppError.invalid_input("values", "attribute comparison takes no literal values")
+        elif not self.values or (self.operator != "one_of" and len(self.values) != 1):
+            raise AppError.invalid_input("values", f"{self.operator} has the wrong number of values")
+
     def matches(self, request: AuthorizationRequest) -> bool:
         """Return ``True`` when the condition is satisfied by *request*."""
 
+        return self._evaluate(request) is True
+
+    def _evaluate(self, request: AuthorizationRequest) -> bool | None:
         actual = _attribute_value(request, self.source, self.key)
         if actual is None:
-            return False
+            return None
 
         if self.compare_source is not None and self.compare_key is not None:
             other = _attribute_value(request, self.compare_source, self.compare_key)
             if other is None:
-                return False
+                return None
             expected: tuple[AttributeValue, ...] = (other,)
         else:
             expected = self.values
 
-        if self.operator == "equals":
-            return len(expected) == 1 and actual == expected[0]
         if self.operator == "not_equals":
-            return len(expected) == 1 and actual != expected[0]
-        if self.operator == "one_of":
-            return actual in expected
-        return False
+            return actual != expected[0]
+        return actual in expected
 
 
 def _attribute_value(
@@ -104,15 +127,11 @@ def _attribute_value(
         if key == "id":
             return request.subject.subject_id or None
         return request.subject.attributes.get(key)
-    if source == "resource":
-        if key == "id":
-            return request.resource.resource_id or None
-        if key == "type":
-            return request.resource.resource_type or None
-        return request.resource.attributes.get(key)
-    if source == "context":
-        return None  # context attributes not exposed on AuthorizationRequest directly
-    return None
+    if key == "id":
+        return request.resource.resource_id or None
+    if key == "type":
+        return request.resource.resource_type or None
+    return request.resource.attributes.get(key)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +151,12 @@ class ABACRule:
     convenience dicts (equality only) or via the *conditions* tuple for full typed
     operator support (equals / not_equals / one_of) and cross-field comparisons.
     Both are evaluated; all must match.
+
+    Deny rules fail closed: a missing attribute counts as matching, so callers
+    must supply every attribute their deny rules read.
+
+    Raises:
+        AppError: If the effect is unknown or *actions* or *resources* is empty.
     """
 
     name: str
@@ -142,22 +167,31 @@ class ABACRule:
     resource_attributes: dict[str, AttributeValue] = field(default_factory=dict)
     conditions: tuple[Condition, ...] = ()
 
+    def __post_init__(self) -> None:
+        if self.effect not in ("allow", "deny"):
+            raise AppError.invalid_input("effect", "effect must be 'allow' or 'deny'")
+        if not self.actions or not self.resources:
+            raise AppError.invalid_input("actions", "actions and resources must not be empty")
+
     def matches(self, request: AuthorizationRequest) -> bool:
-        """Return ``True`` when this rule matches *request*."""
+        """Return ``True`` when this rule applies to *request*."""
 
         if not match_any(list(self.actions), request.action):
             return False
         if not match_any(list(self.resources), request.resource.resource_type):
             return False
-        if not _attributes_match(self.subject_attributes, request.subject.attributes):
-            return False
-        if not _attributes_match(self.resource_attributes, request.resource.attributes):
-            return False
-        return all(cond.matches(request) for cond in self.conditions)
+        outcomes = [
+            *_attribute_outcomes(self.subject_attributes, request.subject.attributes),
+            *_attribute_outcomes(self.resource_attributes, request.resource.attributes),
+            *(cond._evaluate(request) for cond in self.conditions),
+        ]
+        if self.effect == "deny":
+            return all(outcome is not False for outcome in outcomes)
+        return all(outcome is True for outcome in outcomes)
 
 
-def _attributes_match(expected: Attributes, actual: Attributes) -> bool:
-    return all(actual.get(key) == value for key, value in expected.items())
+def _attribute_outcomes(expected: Attributes, actual: Attributes) -> list[bool | None]:
+    return [actual[key] == value if key in actual else None for key, value in expected.items()]
 
 
 @runtime_checkable

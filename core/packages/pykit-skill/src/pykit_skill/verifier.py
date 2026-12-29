@@ -10,16 +10,17 @@ __all__ = ["DenyVerifier", "VerificationResult", "Verifier", "WarnOnlyVerifier"]
 
 
 class WarnOnlyVerifier:
-    """Default unsigned policy: warn, do not deny.
+    """Default warn-only policy: never trust, warn instead of denying.
 
-    Suitable for development. Operators SHOULD pair this with ``DenyVerifier``
-    or a real signature verifier in production.
+    It performs no cryptographic check, so every pack, signed or not, is
+    ``trusted=False, warning=True``. Suitable for development. Operators SHOULD
+    use ``DenyVerifier`` or a real signature verifier in production.
     """
 
     def verify(self, path: Path, signature: str | None) -> VerificationResult:
         if signature:
-            return VerificationResult(trusted=True, reason="signature_present")
-        return VerificationResult(trusted=True, reason=f"unsigned skill pack: {path}", warning=True)
+            return VerificationResult(trusted=False, reason=f"signature not verified: {path}", warning=True)
+        return VerificationResult(trusted=False, reason=f"unsigned skill pack: {path}", warning=True)
 
 
 class DenyVerifier:

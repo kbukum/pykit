@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Git hooks and tests drop git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE`, ...), and `pykit-git`'s CLI backend and test utilities no longer inherit them, so they cannot act on another repository. Git config injected through `GIT_CONFIG_*` no longer applies to the CLI backend.
 - `pykit-git` no longer lets revisions, ref names, remotes, refspecs, config keys or clone URLs be read as git options; values starting with `-` raise `AppError` (invalid input).
 - `pykit-server`'s `BaseServer` binds loopback by default and serves TLS from its constructor credentials; plaintext needs `insecure=True`.
+- Rotated API keys stop working at the earlier of the grace deadline and expiry; rotation never extends an existing deadline.
+- Authorization deny rules fail closed on missing attributes, and malformed rules are rejected at construction.
+- `WarnOnlyVerifier` no longer reports skill packs as trusted.
 
 ### Fixed
 
@@ -62,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-authz**: deny rules apply when a request lacks an attribute they read, so callers must supply those attributes. The `context` attribute source (never populated) is removed; unknown effects, operators or operand counts and empty `actions`/`resources` raise `AppError`.
+- **pykit-skill**: `WarnOnlyVerifier` returns `trusted=False, warning=True` for signed and unsigned packs; check `warning` to keep warn-only behavior.
+- **pykit-auth**: `APIKeyRecord.is_usable` treats `grace_ends_at` as a hard deadline; a grace period no longer outlives `expires_at`.
 - **pykit-server**: `BaseServer` requires `credentials=` or `insecure=True` and defaults to `host="127.0.0.1"`; `add_secure_port` is removed (ports added after start never served). Pass `credentials` to the constructor and set `host="0.0.0.0"` to expose it.
 - **pykit-git**: the `extra_args` fields and the `ExtraArgs` alias are removed; they passed unchecked options to git (the pygit2 backend ignored them). Use the CLI backend's `exec()` for raw commands.
 - **pykit-git**: operands starting with `-`, empty or containing NUL are rejected. CLI `rev_parse` now verifies exactly one object, and CLI `checkout` without `create` only takes revisions (use `checkout_files` for paths).

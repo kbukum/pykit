@@ -51,16 +51,15 @@ class APIKeyRecord:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def is_usable(self, now: datetime | None = None) -> bool:
-        """Return ``True`` when the key is active and not expired past grace."""
+        """Return ``True`` while the key is active and before every deadline.
+
+        A deadline is ``expires_at`` or the rotation ``grace_ends_at``; the earlier one wins.
+        """
 
         current = now or datetime.now(UTC)
         if not self.is_active:
             return False
-        if self.expires_at is None:
-            return True
-        if current <= self.expires_at:
-            return True
-        return self.grace_ends_at is not None and current <= self.grace_ends_at
+        return all(current <= deadline for deadline in (self.expires_at, self.grace_ends_at) if deadline)
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +247,10 @@ class APIKeyManager(APIKeyValidator):
         expires_at: datetime | None = None,
         config: APIKeyRotationConfig | None = None,
     ) -> APIKeyRotationResult:
-        """Rotate an API key and place the old key into a grace period."""
+        """Rotate an API key and place the old key into a grace period.
+
+        The grace period never extends the old key's ``expires_at`` or an earlier rotation.
+        """
 
         rotation = config or APIKeyRotationConfig()
         old_record = await self._store.get_by_id(old_key_id)
@@ -263,7 +265,8 @@ class APIKeyManager(APIKeyValidator):
             scopes=scopes or old_record.scopes,
             expires_at=expires_at,
         )
-        grace_ends_at = datetime.now(UTC) + rotation.grace_period
+        deadlines = (old_record.expires_at, old_record.grace_ends_at)
+        grace_ends_at = min([datetime.now(UTC) + rotation.grace_period, *(d for d in deadlines if d)])
         await self._store.set_rotation(old_key_id, grace_ends_at, record.id)
         return APIKeyRotationResult(issued=issued, record=record, grace_ends_at=grace_ends_at)
 

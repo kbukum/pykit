@@ -110,6 +110,54 @@ class TestAPIKeyManager:
             await manager.validate_key(issued.plain_key)
 
 
+class TestAPIKeyRevocation:
+    @pytest.mark.parametrize(
+        ("expires_in", "grace_in", "usable"),
+        [
+            (None, -1, False),
+            (None, 1, True),
+            (1, -1, False),
+            (-1, 1, False),
+            (2, 1, True),
+        ],
+    )
+    def test_earlier_of_grace_and_expiry_ends_the_key(
+        self, expires_in: int | None, grace_in: int, usable: bool
+    ) -> None:
+        now = datetime(2030, 1, 1, tzinfo=UTC)
+        record = APIKeyRecord(
+            id="key-1",
+            owner_id="user-1",
+            name="rotated",
+            key_prefix="pk",
+            key_digest="digest",
+            expires_at=None if expires_in is None else now + timedelta(hours=expires_in),
+            grace_ends_at=now + timedelta(hours=grace_in),
+        )
+
+        assert record.is_usable(now) is usable
+
+    @pytest.mark.parametrize("deadline", ["expires_at", "grace_ends_at"])
+    async def test_rotation_never_extends_an_existing_deadline(self, deadline: str) -> None:
+        store = InMemoryStore()
+        manager = APIKeyManager(store, APIKeyHasher(APIKeyHashingConfig(pepper="p" * 32)))
+        await manager.issue_key(key_id="key-1", owner_id="user-1", name="old", prefix="pk")
+        soon = datetime.now(UTC) + timedelta(minutes=5)
+        store.records["key-1"] = replace(store.records["key-1"], **{deadline: soon})
+
+        rotation = await manager.rotate_key(
+            old_key_id="key-1",
+            new_key_id="key-2",
+            prefix="pk",
+            name="new",
+            owner_id="user-1",
+            config=APIKeyRotationConfig(grace_period=timedelta(days=7)),
+        )
+
+        assert rotation.grace_ends_at == soon
+        assert store.records["key-1"].grace_ends_at == soon
+
+
 class TestAPIKeyHelpers:
     def test_split_api_key_requires_prefix(self) -> None:
         prefix, secret = split_api_key("pk.secret")

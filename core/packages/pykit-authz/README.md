@@ -30,7 +30,7 @@ assert engine.check(request)
 ## Key Components
 
 - **AuthorizationEngine** — Canonical RBAC + ABAC engine with default-deny semantics
-- **RoleBinding / ABACRule** — RBAC hierarchy and ABAC rule primitives
+- **RoleBinding / ABACRule** — RBAC hierarchy and ABAC rule primitives; malformed rules and conditions are rejected at construction. Deny rules fail closed: if a request lacks an attribute a deny rule reads, the deny applies.
 - **CheckerFunc** — Adapter wrapping any `Callable[[AuthorizationRequest], AuthorizationDecision | bool]` as a `Checker`
 - **match_pattern()** — Match a permission against a wildcard pattern (`*`, `article:*`, `*:read`)
 - **match_any()** — Returns `True` if any pattern in a list matches the required permission

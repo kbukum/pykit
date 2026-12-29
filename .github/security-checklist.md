@@ -20,9 +20,10 @@ pykit is a library. For each item a change touches, keep the named proof passing
 | Requirement | Proof |
 | --- | --- |
 | JWT rejects `alg: none`, algorithm confusion and wrong audience; HS256 is opt-in; Argon2id is the default | [auth](../core/packages/pykit-auth/tests/test_auth.py) |
-| API keys compare in constant time and redact their representation | [API keys](../core/packages/pykit-auth/tests/test_apikey.py) |
+| API keys compare in constant time, redact their representation and end at the earlier of expiry and rotation grace | [API keys](../core/packages/pykit-auth/tests/test_apikey.py) |
 | OIDC enforces PKCE, state and nonce and rejects malformed documents | [OIDC](../core/packages/pykit-auth/tests/test_oidc.py), [properties](../core/packages/pykit-auth/tests/test_oidc_properties.py) |
-| Authorization denies by default; deny overrides allow | [authz](../core/packages/pykit-authz/tests/test_authz.py) |
+| Authorization denies by default; deny overrides allow and fails closed | [authz](../core/packages/pykit-authz/tests/test_authz.py) |
+| Unverified skill packs are never reported as trusted | [skill](../core/packages/pykit-skill/tests/test_skill.py) |
 | Sensitive tool calls are denied or need approval | [sensitivity](../core/packages/pykit-tool/tests/test_sensitivity.py) |
 
 ## Transport and data
