@@ -133,6 +133,9 @@ def setup_logging(
     if sampling and sampling.enabled:
         shared_processors.append(sampling_processor(sampling))
 
+    # Format tracebacks before masking so their contents are masked too.
+    shared_processors.append(structlog.processors.format_exc_info)
+
     if masking.enabled:
         shared_processors.append(masking_processor(DefaultMasker(masking)))
 
@@ -159,7 +162,6 @@ def setup_logging(
     structlog.configure(
         processors=[
             *shared_processors,
-            structlog.processors.format_exc_info,
             renderer,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(getattr(logging, level.upper(), logging.INFO)),

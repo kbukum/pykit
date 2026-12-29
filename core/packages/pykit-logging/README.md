@@ -94,7 +94,7 @@ shutdown_logging()
 
 ## Masking
 
-Masking is **enabled by default**. Every log field is checked against sensitive field names (case-insensitive) and value patterns (regex). If a match is found, the value is replaced before it reaches any output sink or OTLP exporter.
+Masking is **enabled by default**. Every log field is checked against sensitive field names (case-insensitive) and value patterns (regex), at any depth of nested mappings and sequences. A sensitive key redacts its whole value. Other objects are checked via their `repr`. Sensitive names assigned inside text (`password=hunter2`, `"token": "abc"`) are redacted too, and tracebacks are formatted before masking, so they are masked before reaching any output sink or OTLP exporter.
 
 ### Default Masked Fields
 

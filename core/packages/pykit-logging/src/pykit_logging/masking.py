@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -20,7 +21,9 @@ class Masker(Protocol):
             value: The string value to potentially mask.
 
         Returns:
-            The original value if no masking needed, or a masked version.
+            The original value if no masking needed, or a masked version. A
+            masker that redacts a whole field by key must also do so for an
+            empty value; that is how container values under the key are redacted.
         """
 
 
@@ -128,13 +131,22 @@ class DefaultMasker:
             *_DEFAULT_VALUE_PATTERNS,
             *extra,
         )
+        # Sensitive names assigned inside free text, e.g. reprs, URLs and tracebacks:
+        # name=value, or name: "value" (the closing quote of a quoted name is allowed).
+        names = "|".join(re.escape(n) for n in sorted(self._field_names, key=len, reverse=True))
+        self._assignment = re.compile(
+            rf"(?i)(?<![\w-])((?:{names})[\"']?\s*(?:=|:(?=\s*[\"']))\s*)"
+            r"(?:(?:basic|bearer|token)\s+)?"
+            r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|[^\s,;&)}\]'\"]+)"
+        )
 
     def mask_value(self, key: str, value: str) -> str:
         """Mask a value based on its field key and content.
 
         If the *key* (case-insensitive) matches a known sensitive field name the
         entire value is replaced with the configured replacement string.
-        Otherwise each registered regex pattern is applied in order.
+        Otherwise sensitive ``name=value`` assignments are redacted and each
+        registered regex pattern is applied in order.
 
         Args:
             key: The field name/key.
@@ -149,19 +161,53 @@ class DefaultMasker:
         if key.lower() in self._field_names:
             return self._config.replacement
 
-        result = value
+        result = self._assignment.sub(lambda m: m[1] + self._config.replacement, value)
         for pattern, replacement in self._value_patterns:
-            if callable(replacement) and not isinstance(replacement, str):
-                result = pattern.sub(replacement, result)
-            else:
-                result = pattern.sub(replacement, result)
+            result = pattern.sub(replacement, result)
         return result
+
+
+_MAX_DEPTH = 16
+_TRUNCATED = "[TRUNCATED]"
+
+
+def _mask(masker: Masker, key: str, value: Any, depth: int) -> Any:
+    """Mask *value* recursively, preserving container shape."""
+    if isinstance(value, str):
+        return masker.mask_value(key, value)
+    if redacted := masker.mask_value(key, ""):
+        return redacted
+    if depth >= _MAX_DEPTH:
+        return _TRUNCATED
+    if isinstance(value, Mapping):
+        masked: dict[Any, Any] = {}
+        for raw_key, item in value.items():
+            name = str(raw_key)
+            safe_name = masker.mask_value("", name)
+            out_key = raw_key if safe_name == name else safe_name
+            while out_key in masked:
+                out_key = f"{out_key}#"
+            masked[out_key] = _mask(masker, name, item, depth + 1)
+        return masked
+    if isinstance(value, (list, tuple, set, frozenset)):
+        items = [_mask(masker, key, item, depth + 1) for item in value]
+        return tuple(items) if isinstance(value, tuple) else items
+    hook = getattr(value, "__structlog__", None)
+    if callable(hook) and not isinstance(value, type):
+        return _mask(masker, key, hook(), depth + 1)
+    # Renderers print other objects with repr(), so that is what must be clean.
+    rendered = repr(value)
+    safe = masker.mask_value(key, rendered)
+    return value if safe == rendered else safe
 
 
 def masking_processor(
     masker: Masker | None = None,
 ) -> structlog.types.Processor:
     """Create a structlog processor that masks sensitive data in all fields.
+
+    Nested mappings and sequences are masked recursively, and ``exc_info`` is
+    formatted first so tracebacks are masked too.
 
     Args:
         masker: Masker instance to use. Defaults to ``DefaultMasker()``.
@@ -176,15 +222,10 @@ def masking_processor(
         method_name: str,
         event_dict: dict[str, Any],
     ) -> dict[str, Any]:
+        if event_dict.get("exc_info"):
+            structlog.processors.format_exc_info(logger, method_name, event_dict)
         for key in list(event_dict.keys()):
-            value = event_dict[key]
-            if isinstance(value, str):
-                event_dict[key] = _masker.mask_value(key, value)
-            else:
-                str_value = str(value)
-                masked = _masker.mask_value(key, str_value)
-                if masked != str_value:
-                    event_dict[key] = masked
+            event_dict[key] = _mask(_masker, key, event_dict[key], 0)
         return event_dict
 
     return _processor  # type: ignore[return-value]
