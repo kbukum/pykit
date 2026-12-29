@@ -6,6 +6,9 @@
 # Gates fail on a stale lockfile; only `lock` and `update` may rewrite it.
 export UV_LOCKED := 1
 
+# Git hooks export repository variables; recipes must not act on the hook's repository.
+unexport $(shell git rev-parse --local-env-vars)
+
 _W = $(or $(W),both)
 _T = $(if $(T),-k $(T))
 
