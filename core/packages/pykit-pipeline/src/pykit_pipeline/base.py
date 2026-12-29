@@ -6,36 +6,25 @@ import asyncio
 import contextlib
 import inspect
 import time
-from abc import abstractmethod
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from collections import deque
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import cast
 
+from pykit_provider import BoxIterator
 
-class PipelineIterator[T](AsyncIterator[T]):
-    """Async iterator providing pull-based sequential access to values."""
 
-    @abstractmethod
-    async def next(self) -> T | None:
-        """Return the next value, or ``None`` when exhausted."""
+class _End:
+    """Marks the end of an internal work queue, so ``None`` stays a value."""
 
-    async def close(self) -> None:
-        """Release any resources held by the iterator."""
 
-    def __aiter__(self) -> PipelineIterator[T]:
-        return self
-
-    async def __anext__(self) -> T:
-        val = await self.next()
-        if val is None:
-            raise StopAsyncIteration
-        return val
+_END = _End()
 
 
 class Pipeline[T]:
     """A lazy, pull-based async data pipeline."""
 
-    def __init__(self, create: Callable[[], PipelineIterator[T]]) -> None:
+    def __init__(self, create: Callable[[], BoxIterator[T]]) -> None:
         self._create = create
 
     @classmethod
@@ -44,16 +33,16 @@ class Pipeline[T]:
         return cls(lambda: _SliceIter(list(items)))
 
     @classmethod
-    def from_fn(cls, factory: Callable[[], PipelineIterator[T]]) -> Pipeline[T]:
+    def from_fn(cls, factory: Callable[[], BoxIterator[T]]) -> Pipeline[T]:
         """Create a pipeline from a factory that produces an iterator."""
         return cls(factory)
 
     @classmethod
-    def from_iter(cls, iterator: PipelineIterator[T]) -> Pipeline[T]:
+    def from_iter(cls, iterator: BoxIterator[T]) -> Pipeline[T]:
         """Create a pipeline from an existing iterator (consumed once)."""
-        taken: list[PipelineIterator[T] | None] = [iterator]
+        taken: list[BoxIterator[T] | None] = [iterator]
 
-        def _factory() -> PipelineIterator[T]:
+        def _factory() -> BoxIterator[T]:
             it = taken[0]
             taken[0] = None
             if it is None:
@@ -62,7 +51,7 @@ class Pipeline[T]:
 
         return cls(_factory)
 
-    def iter(self) -> PipelineIterator[T]:
+    def iter(self) -> BoxIterator[T]:
         """Return the raw iterator. Caller manages its lifecycle."""
         return self._create()
 
@@ -81,7 +70,7 @@ class Pipeline[T]:
         create = self._create
         return Pipeline(lambda: _TapIter(create(), fn))
 
-    def flat_map[U](self, fn: Callable[[T], PipelineIterator[U]]) -> Pipeline[U]:
+    def flat_map[U](self, fn: Callable[[T], BoxIterator[U]]) -> Pipeline[U]:
         """Transform each value into an iterator and flatten the results."""
         create = self._create
         return Pipeline(lambda: _FlatMapIter(create(), fn))
@@ -109,19 +98,18 @@ class Pipeline[T]:
         concurrency = max(concurrency, 1)
         create = self._create
 
-        def _factory() -> PipelineIterator[U]:
+        def _factory() -> BoxIterator[U]:
             source = create()
-            input_queue: asyncio.Queue[T | None] = asyncio.Queue(maxsize=concurrency)
+            input_queue: asyncio.Queue[T | _End] = asyncio.Queue(maxsize=concurrency)
             output_queue: asyncio.Queue[_QueueMessage[U]] = asyncio.Queue(maxsize=concurrency)
             stop_event = asyncio.Event()
 
             async def produce() -> None:
                 try:
-                    while not stop_event.is_set():
-                        value = await source.next()
-                        if value is None:
-                            break
+                    async for value in source:
                         await input_queue.put(value)
+                        if stop_event.is_set():
+                            break
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -131,15 +119,15 @@ class Pipeline[T]:
                     for _ in range(concurrency):
                         if stop_event.is_set():
                             with contextlib.suppress(asyncio.QueueFull):
-                                input_queue.put_nowait(None)
+                                input_queue.put_nowait(_END)
                         else:
-                            await input_queue.put(None)
+                            await input_queue.put(_END)
 
             async def worker() -> None:
                 try:
                     while True:
                         value = await input_queue.get()
-                        if value is None:
+                        if isinstance(value, _End):
                             return
                         result = await _resolve_value(fn(value))
                         await output_queue.put(_QueueMessage(value=result))
@@ -171,18 +159,17 @@ class Pipeline[T]:
         """Combine multiple pipelines concurrently. Order is not preserved."""
         pipelines = (self, *others)
 
-        def _factory() -> PipelineIterator[T]:
+        def _factory() -> BoxIterator[T]:
             iterators = [pipeline.iter() for pipeline in pipelines]
             output_queue: asyncio.Queue[_QueueMessage[T]] = asyncio.Queue(maxsize=max(len(iterators), 1))
             stop_event = asyncio.Event()
 
-            async def forward(iterator: PipelineIterator[T]) -> None:
+            async def forward(iterator: BoxIterator[T]) -> None:
                 try:
-                    while not stop_event.is_set():
-                        value = await iterator.next()
-                        if value is None:
-                            return
+                    async for value in iterator:
                         await output_queue.put(_QueueMessage(value=value))
+                        if stop_event.is_set():
+                            return
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -224,18 +211,17 @@ class Pipeline[T]:
             return self
         create = self._create
 
-        def _factory() -> PipelineIterator[T]:
+        def _factory() -> BoxIterator[T]:
             source = create()
             queue: asyncio.Queue[_QueueMessage[T]] = asyncio.Queue(maxsize=1)
             stop_event = asyncio.Event()
 
             async def produce() -> None:
                 try:
-                    while not stop_event.is_set():
-                        value = await source.next()
-                        if value is None:
-                            break
+                    async for value in source:
                         await queue.put(_QueueMessage(value=value))
+                        if stop_event.is_set():
+                            break
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -276,9 +262,20 @@ class Pipeline[T]:
         create = self._create
         return Pipeline(lambda: _SkipIter(create(), n))
 
-    def partition(self, predicate: Callable[[T], bool]) -> tuple[Pipeline[T], Pipeline[T]]:
-        """Split values into matching and non-matching pipelines."""
-        state = _PartitionState(self._create, predicate)
+    def partition(
+        self,
+        predicate: Callable[[T], bool],
+        *,
+        max_buffered: int = 10_000,
+    ) -> tuple[Pipeline[T], Pipeline[T]]:
+        """Split values into matching and non-matching pipelines.
+
+        Both sides share one pass over the source. Iteration fails once the unread
+        side holds more than *max_buffered* values.
+        """
+        if max_buffered < 1:
+            raise ValueError("max_buffered must be at least 1")
+        state = _PartitionState(self._create, predicate, max_buffered)
         return (
             Pipeline(lambda: _PartitionIter(state, True)),
             Pipeline(lambda: _PartitionIter(state, False)),
@@ -289,18 +286,17 @@ class Pipeline[T]:
         size = max(size, 1)
         create = self._create
 
-        def _factory() -> PipelineIterator[T]:
+        def _factory() -> BoxIterator[T]:
             source = create()
             queue: asyncio.Queue[_QueueMessage[T]] = asyncio.Queue(maxsize=size)
             stop_event = asyncio.Event()
 
             async def produce() -> None:
                 try:
-                    while not stop_event.is_set():
-                        value = await source.next()
-                        if value is None:
-                            break
+                    async for value in source:
                         await queue.put(_QueueMessage(value=value))
+                        if stop_event.is_set():
+                            break
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -326,13 +322,8 @@ class Pipeline[T]:
 async def collect[T](pipeline: Pipeline[T]) -> list[T]:
     """Collect all values from a pipeline into a list."""
     iterator = pipeline.iter()
-    result: list[T] = []
     try:
-        while True:
-            value = await iterator.next()
-            if value is None:
-                return result
-            result.append(value)
+        return [value async for value in iterator]
     finally:
         await iterator.close()
 
@@ -341,10 +332,7 @@ async def drain[T](pipeline: Pipeline[T], sink: Callable[[T], None | Awaitable[N
     """Pull all values from a pipeline and send each to a sink function."""
     iterator = pipeline.iter()
     try:
-        while True:
-            value = await iterator.next()
-            if value is None:
-                return
+        async for value in iterator:
             result = sink(value)
             if inspect.isawaitable(result):
                 await result
@@ -390,7 +378,7 @@ async def _put_safely[T](queue: asyncio.Queue[_QueueMessage[T]], message: _Queue
         return
 
 
-class _QueueIter[T](PipelineIterator[T]):
+class _QueueIter[T](BoxIterator[T]):
     def __init__(
         self,
         queue: asyncio.Queue[_QueueMessage[T]],
@@ -403,7 +391,7 @@ class _QueueIter[T](PipelineIterator[T]):
         self._done_messages_remaining = len(tasks)
         self._closed = False
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while self._done_messages_remaining > 0:
             message = await self._queue.get()
             if message.error is not None:
@@ -411,8 +399,8 @@ class _QueueIter[T](PipelineIterator[T]):
             if message.done:
                 self._done_messages_remaining -= 1
                 continue
-            return message.value
-        return None
+            return cast("T", message.value)
+        raise StopAsyncIteration
 
     async def close(self) -> None:
         if self._closed:
@@ -422,7 +410,7 @@ class _QueueIter[T](PipelineIterator[T]):
 
 
 async def _close_background[T](
-    source: PipelineIterator[T],
+    source: BoxIterator[T],
     stop_event: asyncio.Event,
     producer: asyncio.Task[None],
     workers: list[asyncio.Task[None]],
@@ -436,7 +424,7 @@ async def _close_background[T](
 
 
 async def _close_merge[T](
-    iterators: list[PipelineIterator[T]],
+    iterators: list[BoxIterator[T]],
     stop_event: asyncio.Event,
     tasks: list[asyncio.Task[None]],
 ) -> None:
@@ -448,49 +436,44 @@ async def _close_merge[T](
         await iterator.close()
 
 
-class _SliceIter[T](PipelineIterator[T]):
+class _SliceIter[T](BoxIterator[T]):
     def __init__(self, items: list[T]) -> None:
         self._items = items
         self._index = 0
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         value = self._items[self._index]
         self._index += 1
         return value
 
 
-class _EmptyIter[T](PipelineIterator[T]):
-    async def next(self) -> T | None:
-        return None
+class _EmptyIter[T](BoxIterator[T]):
+    async def next(self) -> T:
+        raise StopAsyncIteration
 
 
-class _MapIter[T, U](PipelineIterator[U]):
-    def __init__(self, source: PipelineIterator[T], fn: Callable[[T], U]) -> None:
+class _MapIter[T, U](BoxIterator[U]):
+    def __init__(self, source: BoxIterator[T], fn: Callable[[T], U]) -> None:
         self._source = source
         self._fn = fn
 
-    async def next(self) -> U | None:
-        value = await self._source.next()
-        if value is None:
-            return None
-        return self._fn(value)
+    async def next(self) -> U:
+        return self._fn(await self._source.next())
 
     async def close(self) -> None:
         await self._source.close()
 
 
-class _FilterIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T], predicate: Callable[[T], bool]) -> None:
+class _FilterIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T], predicate: Callable[[T], bool]) -> None:
         self._source = source
         self._predicate = predicate
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while True:
             value = await self._source.next()
-            if value is None:
-                return None
             if self._predicate(value):
                 return value
 
@@ -498,15 +481,13 @@ class _FilterIter[T](PipelineIterator[T]):
         await self._source.close()
 
 
-class _TapIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T], fn: Callable[[T], None]) -> None:
+class _TapIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T], fn: Callable[[T], None]) -> None:
         self._source = source
         self._fn = fn
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         value = await self._source.next()
-        if value is None:
-            return None
         self._fn(value)
         return value
 
@@ -514,25 +495,21 @@ class _TapIter[T](PipelineIterator[T]):
         await self._source.close()
 
 
-class _FlatMapIter[T, U](PipelineIterator[U]):
-    def __init__(self, source: PipelineIterator[T], fn: Callable[[T], PipelineIterator[U]]) -> None:
+class _FlatMapIter[T, U](BoxIterator[U]):
+    def __init__(self, source: BoxIterator[T], fn: Callable[[T], BoxIterator[U]]) -> None:
         self._source = source
         self._fn = fn
-        self._current: PipelineIterator[U] | None = None
+        self._current: BoxIterator[U] | None = None
 
-    async def next(self) -> U | None:
+    async def next(self) -> U:
         while True:
             if self._current is not None:
-                value = await self._current.next()
-                if value is not None:
-                    return value
-                await self._current.close()
-                self._current = None
-
-            source_value = await self._source.next()
-            if source_value is None:
-                return None
-            self._current = self._fn(source_value)
+                try:
+                    return await self._current.next()
+                except StopAsyncIteration:
+                    await self._current.close()
+                    self._current = None
+            self._current = self._fn(await self._source.next())
 
     async def close(self) -> None:
         if self._current is not None:
@@ -540,26 +517,27 @@ class _FlatMapIter[T, U](PipelineIterator[U]):
         await self._source.close()
 
 
-class _BatchIter[T](PipelineIterator[list[T]]):
-    def __init__(self, source: PipelineIterator[T], size: int) -> None:
+class _BatchIter[T](BoxIterator[list[T]]):
+    def __init__(self, source: BoxIterator[T], size: int) -> None:
         self._source = source
         self._size = max(size, 1)
 
-    async def next(self) -> list[T] | None:
+    async def next(self) -> list[T]:
         batch: list[T] = []
-        while len(batch) < self._size:
-            value = await self._source.next()
-            if value is None:
-                break
+        async for value in self._source:
             batch.append(value)
-        return batch or None
+            if len(batch) == self._size:
+                break
+        if not batch:
+            raise StopAsyncIteration
+        return batch
 
     async def close(self) -> None:
         await self._source.close()
 
 
-class _SlidingWindowIter[T](PipelineIterator[list[T]]):
-    def __init__(self, source: PipelineIterator[T], size: int, step: int) -> None:
+class _SlidingWindowIter[T](BoxIterator[list[T]]):
+    def __init__(self, source: BoxIterator[T], size: int, step: int) -> None:
         self._source = source
         self._size = max(size, 1)
         self._step = max(step, 1)
@@ -567,13 +545,11 @@ class _SlidingWindowIter[T](PipelineIterator[list[T]]):
         self._done = False
         self._skip_remaining = 0
 
-    async def next(self) -> list[T] | None:
-        if self._done and len(self._buffer) < self._size:
-            return None
-
+    async def next(self) -> list[T]:
         while len(self._buffer) < self._size and not self._done:
-            value = await self._source.next()
-            if value is None:
+            try:
+                value = await self._source.next()
+            except StopAsyncIteration:
                 self._done = True
                 break
             if self._skip_remaining > 0:
@@ -582,7 +558,7 @@ class _SlidingWindowIter[T](PipelineIterator[list[T]]):
             self._buffer.append(value)
 
         if len(self._buffer) < self._size:
-            return None
+            raise StopAsyncIteration
 
         window = list(self._buffer[: self._size])
         drop_count = min(self._step, len(self._buffer))
@@ -595,36 +571,32 @@ class _SlidingWindowIter[T](PipelineIterator[list[T]]):
         await self._source.close()
 
 
-class _FanOutIter[T, U](PipelineIterator[list[U]]):
+class _FanOutIter[T, U](BoxIterator[list[U]]):
     def __init__(
         self,
-        source: PipelineIterator[T],
+        source: BoxIterator[T],
         fns: tuple[Callable[[T], U | Awaitable[U]], ...],
     ) -> None:
         self._source = source
         self._fns = fns
 
-    async def next(self) -> list[U] | None:
+    async def next(self) -> list[U]:
         value = await self._source.next()
-        if value is None:
-            return None
         return list(await asyncio.gather(*(_resolve_value(fn(value)) for fn in self._fns)))
 
     async def close(self) -> None:
         await self._source.close()
 
 
-class _ThrottleIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T], interval: float) -> None:
+class _ThrottleIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T], interval: float) -> None:
         self._source = source
         self._interval = interval
         self._last_emit = 0.0
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while True:
             value = await self._source.next()
-            if value is None:
-                return None
             now = time.monotonic()
             if self._last_emit == 0.0 or now - self._last_emit >= self._interval:
                 self._last_emit = now
@@ -634,7 +606,7 @@ class _ThrottleIter[T](PipelineIterator[T]):
         await self._source.close()
 
 
-class _DebounceIter[T](PipelineIterator[T]):
+class _DebounceIter[T](BoxIterator[T]):
     def __init__(
         self,
         queue: asyncio.Queue[_QueueMessage[T]],
@@ -646,59 +618,36 @@ class _DebounceIter[T](PipelineIterator[T]):
         self._close_fn = close_fn
         self._closed = False
         self._done = False
+        # The pending read and latest value outlive a cancelled ``next`` call.
+        self._get: asyncio.Task[_QueueMessage[T]] | None = None
+        self._latest: list[T] = []
 
-    async def next(self) -> T | None:
-        if self._done:
-            return None
-
-        latest: T | None = None
-        has_value = False
-        timer_task: asyncio.Task[None] | None = None
-
-        try:
-            while True:
-                queue_task = asyncio.create_task(self._queue.get())
-                wait_tasks: set[asyncio.Task[object]] = {cast("asyncio.Task[object]", queue_task)}
-                if has_value:
-                    timer_task = asyncio.create_task(asyncio.sleep(self._interval))
-                    wait_tasks.add(cast("asyncio.Task[object]", timer_task))
-                done, pending = await asyncio.wait(wait_tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in pending:
-                    task.cancel()
-                if pending:
-                    await asyncio.gather(*pending, return_exceptions=True)
-
-                # asyncio.wait can complete multiple tasks in the same event-loop
-                # tick (e.g., timer and queue both become ready simultaneously).
-                # Check membership explicitly instead of done.pop() so we never
-                # discard a queue message that was already dequeued.
-                queue_fired = queue_task in done
-                timer_fired = timer_task is not None and timer_task in done
-
-                if timer_fired and not queue_fired:
-                    # Debounce interval elapsed with no new message → emit.
-                    return latest
-
-                # A new message arrived (queue fired, possibly alongside the timer).
-                # Process it; if the timer also fired we simply let it restart next
-                # iteration — the new message resets the debounce window.
-                message = queue_task.result()
-                if message.error is not None:
-                    raise message.error
-                if message.done:
-                    self._done = True
-                    return latest if has_value else None
-                latest = message.value
-                has_value = True
-        finally:
-            if timer_task is not None:
-                timer_task.cancel()
-                await asyncio.gather(timer_task, return_exceptions=True)
+    async def next(self) -> T:
+        while not self._done:
+            if self._get is None:
+                self._get = asyncio.create_task(self._queue.get())
+            done, _ = await asyncio.wait({self._get}, timeout=self._interval if self._latest else None)
+            if not done:
+                return self._latest.pop()
+            message = self._get.result()
+            self._get = None
+            if message.error is not None:
+                raise message.error
+            if message.done:
+                self._done = True
+            else:
+                self._latest = [cast("T", message.value)]
+        if self._latest:
+            return self._latest.pop()
+        raise StopAsyncIteration
 
     async def close(self) -> None:
         if self._closed:
             return
         self._closed = True
+        if self._get is not None:
+            self._get.cancel()
+            await asyncio.gather(self._get, return_exceptions=True)
         await self._close_fn()
 
 
@@ -721,16 +670,14 @@ class _DistinctTracker[T]:
             return True
 
 
-class _DistinctIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T]) -> None:
+class _DistinctIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T]) -> None:
         self._source = source
         self._tracker: _DistinctTracker[T] = _DistinctTracker()
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while True:
             value = await self._source.next()
-            if value is None:
-                return None
             if self._tracker.accept(value):
                 return value
 
@@ -738,17 +685,15 @@ class _DistinctIter[T](PipelineIterator[T]):
         await self._source.close()
 
 
-class _TakeIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T], limit: int) -> None:
+class _TakeIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T], limit: int) -> None:
         self._source = source
         self._remaining = limit
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         if self._remaining <= 0:
-            return None
+            raise StopAsyncIteration
         value = await self._source.next()
-        if value is None:
-            return None
         self._remaining -= 1
         return value
 
@@ -756,16 +701,14 @@ class _TakeIter[T](PipelineIterator[T]):
         await self._source.close()
 
 
-class _SkipIter[T](PipelineIterator[T]):
-    def __init__(self, source: PipelineIterator[T], count: int) -> None:
+class _SkipIter[T](BoxIterator[T]):
+    def __init__(self, source: BoxIterator[T], count: int) -> None:
         self._source = source
         self._remaining = count
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while self._remaining > 0:
-            value = await self._source.next()
-            if value is None:
-                return None
+            await self._source.next()
             self._remaining -= 1
         return await self._source.next()
 
@@ -774,90 +717,110 @@ class _SkipIter[T](PipelineIterator[T]):
 
 
 class _PartitionState[T]:
-    def __init__(self, create: Callable[[], PipelineIterator[T]], predicate: Callable[[T], bool]) -> None:
+    """One shared source, pulled on demand, with a bounded backlog for the unread side."""
+
+    def __init__(
+        self,
+        create: Callable[[], BoxIterator[T]],
+        predicate: Callable[[T], bool],
+        max_buffered: int,
+    ) -> None:
         self._create = create
         self._predicate = predicate
+        self._max_buffered = max_buffered
         self._lock = asyncio.Lock()
-        self._loaded = False
-        self._matched: list[T] = []
-        self._unmatched: list[T] = []
+        self._source: BoxIterator[T] | None = None
+        self._buffers: dict[bool, deque[T]] = {True: deque(), False: deque()}
+        self._open = {True, False}
+        self._exhausted = False
+        self._error: Exception | None = None
 
-    async def values(self, matched: bool) -> list[T]:
-        await self._ensure_loaded()
-        return self._matched if matched else self._unmatched
-
-    async def _ensure_loaded(self) -> None:
-        if self._loaded:
-            return
+    async def next(self, matched: bool) -> T:
         async with self._lock:
-            if self._loaded:
-                return
-            source = self._create()
-            try:
-                while True:
-                    value = await source.next()
-                    if value is None:
-                        break
-                    if self._predicate(value):
-                        self._matched.append(value)
-                    else:
-                        self._unmatched.append(value)
-            finally:
-                await source.close()
-            self._loaded = True
+            buffer = self._buffers[matched]
+            while not buffer:
+                if self._error is not None:
+                    raise self._error
+                if self._exhausted:
+                    raise StopAsyncIteration
+                await self._pull()
+            return buffer.popleft()
+
+    async def close(self, matched: bool) -> None:
+        self._open.discard(matched)
+        if not self._open:
+            async with self._lock:
+                await self._finish()
+
+    async def _pull(self) -> None:
+        if self._source is None:
+            self._source = self._create()
+        try:
+            value = await self._source.next()
+            buffer = self._buffers[self._predicate(value)]
+        except StopAsyncIteration:
+            await self._finish()
+            return
+        except Exception as exc:
+            self._error = exc
+            await self._finish()
+            return
+        buffer.append(value)
+        if len(buffer) > self._max_buffered:
+            self._error = RuntimeError(f"partition backlog exceeded max_buffered={self._max_buffered}")
+            await self._finish()
+
+    async def _finish(self) -> None:
+        self._exhausted = True
+        source, self._source = self._source, None
+        if source is not None:
+            await source.close()
 
 
-class _PartitionIter[T](PipelineIterator[T]):
+class _PartitionIter[T](BoxIterator[T]):
     def __init__(self, state: _PartitionState[T], matched: bool) -> None:
         self._state = state
         self._matched = matched
-        self._values: list[T] | None = None
-        self._index = 0
 
-    async def next(self) -> T | None:
-        if self._values is None:
-            self._values = list(await self._state.values(self._matched))
-        if self._index >= len(self._values):
-            return None
-        value = self._values[self._index]
-        self._index += 1
-        return value
+    async def next(self) -> T:
+        return await self._state.next(self._matched)
+
+    async def close(self) -> None:
+        await self._state.close(self._matched)
 
 
-class _ConcatIter[T](PipelineIterator[T]):
-    def __init__(self, iters: list[PipelineIterator[T]]) -> None:
+class _ConcatIter[T](BoxIterator[T]):
+    def __init__(self, iters: list[BoxIterator[T]]) -> None:
         self._iters = iters
         self._index = 0
 
-    async def next(self) -> T | None:
+    async def next(self) -> T:
         while self._index < len(self._iters):
-            value = await self._iters[self._index].next()
-            if value is not None:
-                return value
-            self._index += 1
-        return None
+            try:
+                return await self._iters[self._index].next()
+            except StopAsyncIteration:
+                self._index += 1
+        raise StopAsyncIteration
 
     async def close(self) -> None:
         for iterator in self._iters:
             await iterator.close()
 
 
-class _ReduceIter[T, R](PipelineIterator[R]):
-    def __init__(self, source: PipelineIterator[T], init: R, fn: Callable[[R, T], R]) -> None:
+class _ReduceIter[T, R](BoxIterator[R]):
+    def __init__(self, source: BoxIterator[T], init: R, fn: Callable[[R, T], R]) -> None:
         self._source = source
         self._acc = init
         self._fn = fn
         self._done = False
 
-    async def next(self) -> R | None:
+    async def next(self) -> R:
         if self._done:
-            return None
-        while True:
-            value = await self._source.next()
-            if value is None:
-                self._done = True
-                return self._acc
+            raise StopAsyncIteration
+        async for value in self._source:
             self._acc = self._fn(self._acc, value)
+        self._done = True
+        return self._acc
 
     async def close(self) -> None:
         await self._source.close()

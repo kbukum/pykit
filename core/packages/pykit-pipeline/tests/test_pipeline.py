@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from pykit_pipeline import Pipeline, PipelineIterator, collect, concat, drain, for_each, reduce
+from pykit_pipeline import Pipeline, collect, concat, drain, for_each, reduce
+from pykit_provider import BoxIterator as PipelineIterator
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -19,9 +20,9 @@ class CountingIterator(PipelineIterator[int]):
         self._i = 0
         self.closed = False
 
-    async def next(self) -> int | None:
+    async def next(self) -> int:
         if self._i >= self._n:
-            return None
+            raise StopAsyncIteration
         self._i += 1
         return self._i
 
@@ -36,9 +37,9 @@ class _SliceHelper(PipelineIterator[int]):
         self._items = items
         self._idx = 0
 
-    async def next(self) -> int | None:
+    async def next(self) -> int:
         if self._idx >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._idx]
         self._idx += 1
         return val
@@ -56,7 +57,8 @@ class TestPipelineIterator:
         assert await it.next() == 1
         assert await it.next() == 2
         assert await it.next() == 3
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
 
     @pytest.mark.asyncio
     async def test_aiter_protocol(self) -> None:
@@ -76,7 +78,8 @@ class TestPipelineIterator:
     @pytest.mark.asyncio
     async def test_empty_iterator(self) -> None:
         it = CountingIterator(0)
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
 
     @pytest.mark.asyncio
     async def test_aiter_returns_self(self) -> None:
@@ -475,7 +478,8 @@ class TestReduce:
         p = reduce(Pipeline.from_list([1, 2]), 0, lambda a, x: a + x)
         it = p.iter()
         assert await it.next() == 3
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
         await it.close()
 
 
@@ -540,7 +544,8 @@ class TestEdgeCases:
         it = p.iter()
         assert isinstance(it, PipelineIterator)
         assert await it.next() == 1
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
         await it.close()
 
     @pytest.mark.asyncio

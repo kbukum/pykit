@@ -25,9 +25,9 @@ class RecordingIterator(BoxIterator[str]):
     items: list[str]
     index: int = 0
 
-    async def next(self) -> str | None:
+    async def next(self) -> str:
         if self.index >= len(self.items):
-            return None
+            raise StopAsyncIteration
         value = self.items[self.index]
         self.index += 1
         return value

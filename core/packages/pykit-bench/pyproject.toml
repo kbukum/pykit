@@ -8,6 +8,8 @@ keywords = ["benchmark", "accuracy", "evaluation", "testing"]
 requires-python = ">=3.13"
 dependencies = [
     "pydantic",
+    "pykit-pipeline",
+    "pykit-provider",
 ]
 
 [project.optional-dependencies]

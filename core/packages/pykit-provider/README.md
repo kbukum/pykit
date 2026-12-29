@@ -38,7 +38,7 @@ class EventStream:
 - **Stream[In, Out]** — Single request → multiple responses (`execute(input) → BoxIterator[Out]`)
 - **Sink[In]** — Fire-and-forget input with no response (`send(input) → None`)
 - **Duplex[In, Out]** — Bidirectional communication (`open() → DuplexStream[In, Out]`)
-- **BoxIterator[T]** — Async iterator for pull-based sequential access with `next()` and `close()`
+- **BoxIterator[T]** — Async iterator for pull-based sequential access: `next()` returns a value or raises `StopAsyncIteration`; `close()` releases resources
 - **DuplexStream[In, Out]** — Bidirectional stream with `send()`, `recv()`, and `close()`
 - **RequestResponseFunc[In, Out]** — Convenience wrapper to create a RequestResponse from an async callable
 

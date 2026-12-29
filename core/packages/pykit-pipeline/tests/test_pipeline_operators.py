@@ -6,7 +6,8 @@ import asyncio
 
 import pytest
 
-from pykit_pipeline import Pipeline, PipelineIterator, collect
+from pykit_pipeline import Pipeline, collect
+from pykit_provider import BoxIterator as PipelineIterator
 
 
 class DelayedIterator(PipelineIterator[int]):
@@ -19,7 +20,7 @@ class DelayedIterator(PipelineIterator[int]):
 
     async def next(self) -> int | None:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         await asyncio.sleep(self._delays[self._index])
         value = self._items[self._index]
         self._index += 1
@@ -100,3 +101,71 @@ class TestPipelineOperators:
     async def test_buffer_preserves_values(self) -> None:
         pipeline = Pipeline.from_list([1, 2, 3]).buffer(2)
         assert await collect(pipeline) == [1, 2, 3]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "build",
+        [
+            lambda p: p,
+            lambda p: p.parallel(2, lambda v: v),
+            lambda p: p.buffer(1),
+            lambda p: p.merge(Pipeline.from_list([])),
+            lambda p: p.debounce(0.001),
+            lambda p: p.batch(1).map(lambda b: b[0]),
+        ],
+    )
+    async def test_none_is_a_value_not_end_of_stream(self, build) -> None:
+        pipeline = build(Pipeline.from_list([1, None, 3]))
+        values = await collect(pipeline)
+        assert None in values or values == [3]
+
+    @pytest.mark.asyncio
+    async def test_cancelled_debounce_read_keeps_the_value(self) -> None:
+        release = asyncio.Event()
+
+        class Gated(PipelineIterator[int]):
+            def __init__(self) -> None:
+                self.sent = False
+
+            async def next(self) -> int:
+                if self.sent:
+                    raise StopAsyncIteration
+                await release.wait()
+                self.sent = True
+                return 7
+
+        iterator = Pipeline.from_fn(Gated).debounce(0.001).iter()
+        read = asyncio.create_task(iterator.next())
+        await asyncio.sleep(0)
+        read.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await read
+        release.set()
+
+        async with asyncio.timeout(1):
+            assert await iterator.next() == 7
+        await iterator.close()
+
+    @pytest.mark.asyncio
+    async def test_partition_bounds_the_unread_side_and_does_not_duplicate_on_failure(self) -> None:
+        evens, _odds = Pipeline.from_list(range(10)).partition(lambda v: v % 2 == 0, max_buffered=2)
+        with pytest.raises(RuntimeError, match="max_buffered"):
+            await collect(evens)
+
+        class Failing(PipelineIterator[int]):
+            def __init__(self) -> None:
+                self.count = 0
+
+            async def next(self) -> int:
+                self.count += 1
+                if self.count > 2:
+                    raise ValueError("boom")
+                return self.count
+
+        evens, odds = Pipeline.from_fn(Failing).partition(lambda v: v % 2 == 0)
+        with pytest.raises(ValueError, match="boom"):
+            await collect(evens)
+        iterator = odds.iter()
+        assert await iterator.next() == 1
+        with pytest.raises(ValueError, match="boom"):
+            await iterator.next()

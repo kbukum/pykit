@@ -7,7 +7,8 @@ from collections.abc import Callable
 
 import pytest
 
-from pykit_pipeline import Pipeline, PipelineIterator
+from pykit_pipeline import Pipeline
+from pykit_provider import BoxIterator as PipelineIterator
 
 
 class SlowIterator(PipelineIterator[int]):
@@ -21,7 +22,7 @@ class SlowIterator(PipelineIterator[int]):
 
     async def next(self) -> int | None:
         if self._value >= self._limit:
-            return None
+            raise StopAsyncIteration
         await asyncio.sleep(self._delay)
         self._value += 1
         return self._value

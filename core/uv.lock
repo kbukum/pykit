@@ -2745,6 +2745,8 @@ version = "0.1.0"
 source = { editable = "packages/pykit-bench" }
 dependencies = [
     { name = "pydantic" },
+    { name = "pykit-pipeline" },
+    { name = "pykit-provider" },
 ]
 
 [package.optional-dependencies]
@@ -2755,6 +2757,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "pydantic" },
+    { name = "pykit-pipeline", editable = "packages/pykit-pipeline" },
+    { name = "pykit-provider", editable = "packages/pykit-provider" },
     { name = "pytest-benchmark", marker = "extra == 'dev'", specifier = ">=4" },
 ]
 provides-extras = ["dev"]
@@ -3473,6 +3477,12 @@ requires-dist = [
 name = "pykit-pipeline"
 version = "0.1.0"
 source = { editable = "packages/pykit-pipeline" }
+dependencies = [
+    { name = "pykit-provider" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pykit-provider", editable = "packages/pykit-provider" }]
 
 [[package]]
 name = "pykit-process"
