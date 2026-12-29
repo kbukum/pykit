@@ -38,6 +38,7 @@ class DiscoveryChannel:
         *,
         resolve_interval: float = 10.0,
         watcher: Watcher | None = None,
+        drain_timeout: float = 30.0,
     ) -> None:
         """Initialize a discovery-aware gRPC channel.
 
@@ -51,11 +52,15 @@ class DiscoveryChannel:
             watcher: Optional :class:`Watcher` for push-based service updates.
                      If the discovery object also implements Watcher and no explicit
                      watcher is given, it will be auto-detected.
+            drain_timeout: Seconds in-flight RPCs get to finish on a replaced or
+                           closing channel before they are cancelled.
         """
         self._discovery = discovery
         self._service_name = service_name
         self._config = config or GrpcConfig()
         self._resolve_interval = resolve_interval
+        self._drain_timeout = drain_timeout
+        self._draining: set[asyncio.Task[None]] = set()
         self._channel: aio.Channel | None = None
         self._current_instance: ServiceInstance | None = None
         self._resolved_target: str | None = None
@@ -86,18 +91,16 @@ class DiscoveryChannel:
         if not instances:
             raise RuntimeError(f"No healthy instances for service {self._service_name}")
 
-        # Use the first healthy instance (discovery may already apply load balancing)
-        instance = next(
-            (inst for inst in instances if inst.healthy),
-            instances[0] if instances else None,
-        )
-        if not instance:
-            raise RuntimeError(f"No healthy instances for service {self._service_name}")
-
+        instance = self._select(instances)
         self._current_instance = instance
         target = instance.address
         self._resolved_target = target
         return target
+
+    def _select(self, instances: list[ServiceInstance]) -> ServiceInstance:
+        """Keep the current target while it is still offered; prefer healthy instances."""
+        candidates = [inst for inst in instances if inst.healthy] or instances
+        return next((i for i in candidates if i.address == self._resolved_target), candidates[0])
 
     @property
     def channel(self) -> aio.Channel:
@@ -139,8 +142,7 @@ class DiscoveryChannel:
         """Discover and reconnect to service if the target has changed.
 
         This method is useful when you want to force a fresh discovery and
-        reconnection. It will close the existing channel if the target changed
-        and create a new one to the new endpoint.
+        reconnection. A replaced channel drains its in-flight RPCs before closing.
 
         If the target has not changed, this method is a no-op.
         """
@@ -152,10 +154,10 @@ class DiscoveryChannel:
                 # Resolve the new target
                 new_target = await self.resolve()
 
-                # If target changed, close old channel and create new one
+                # If target changed, replace the channel
                 if old_target != new_target or self._channel is None:
                     if self._channel is not None:
-                        await self._channel.close()
+                        self._retire(self._channel)
                         logger.info(
                             "Target changed %s -> %s for service %s",
                             old_target,
@@ -191,17 +193,13 @@ class DiscoveryChannel:
             logger.warning("Received empty instance list for %s", self._service_name)
             return
 
-        instance = next(
-            (inst for inst in instances if inst.healthy),
-            instances[0],
-        )
-        new_target = instance.address
-
         async with self._lock:
+            instance = self._select(instances)
+            new_target = instance.address
             if new_target != self._resolved_target or self._channel is None:
                 old_target = self._resolved_target
                 if self._channel is not None:
-                    await self._channel.close()
+                    self._retire(self._channel)
                 self._current_instance = instance
                 self._resolved_target = new_target
                 self._channel = self._create_channel(new_target)
@@ -253,9 +251,16 @@ class DiscoveryChannel:
             self._background_task = None
 
         if self._channel is not None:
-            await self._channel.close()
+            self._retire(self._channel)
             self._channel = None
             self._resolved_target = None
+        if self._draining:
+            await asyncio.gather(*self._draining)
+
+    def _retire(self, channel: aio.Channel) -> None:
+        task = asyncio.ensure_future(channel.close(grace=self._drain_timeout))
+        self._draining.add(task)
+        task.add_done_callback(self._draining.discard)
 
     async def ping(self) -> bool:
         """Return True if the channel is in a connected/ready state.

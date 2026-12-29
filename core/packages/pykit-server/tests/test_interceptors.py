@@ -27,6 +27,8 @@ def _make_handler(
     response_serializer: Any = None,
 ) -> MagicMock:
     handler = MagicMock()
+    handler.request_streaming = False
+    handler.response_streaming = False
     handler.unary_unary = unary_unary
     handler.request_deserializer = request_deserializer
     handler.response_serializer = response_serializer

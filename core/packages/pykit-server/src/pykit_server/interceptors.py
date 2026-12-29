@@ -1,10 +1,17 @@
-"""gRPC server interceptors — logging, metrics, and error handling."""
+"""gRPC server interceptors — logging, metrics, and error handling.
+
+All four RPC shapes are intercepted. Synchronous handlers (such as the standard
+health servicer) run in gRPC's thread pool and are passed through unchanged.
+"""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import inspect
 import json
 import time
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import grpc
@@ -12,6 +19,43 @@ from grpc import aio
 
 import pykit_logging as log
 from pykit_errors import AppError
+
+_Around = Callable[[Any], contextlib.AbstractAsyncContextManager[None]]
+
+
+def _wrap_handler(handler: Any, around: _Around) -> Any:
+    """Return *handler* with every async behavior running inside ``around(context)``."""
+    request, response = bool(handler.request_streaming), bool(handler.response_streaming)
+    shape = f"{'stream' if request else 'unary'}_{'stream' if response else 'unary'}"
+    behavior = getattr(handler, shape)
+    if behavior is None:
+        return handler
+
+    wrapped: Callable[..., Any]
+    if inspect.isasyncgenfunction(behavior):
+
+        async def stream(request: Any, context: Any) -> AsyncIterator[Any]:
+            async with around(context):
+                async for item in behavior(request, context):
+                    yield item
+
+        wrapped = stream
+    elif inspect.iscoroutinefunction(behavior):
+
+        async def call(request: Any, context: Any) -> Any:
+            async with around(context):
+                return await behavior(request, context)
+
+        wrapped = call
+    else:
+        return handler
+
+    factory = getattr(grpc, f"{shape}_rpc_method_handler")
+    return factory(
+        wrapped,
+        request_deserializer=handler.request_deserializer,
+        response_serializer=handler.response_serializer,
+    )
 
 
 class LoggingInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # ServerInterceptor is from untyped grpc library
@@ -26,45 +70,32 @@ class LoggingInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # Server
         handler_call_details: grpc.HandlerCallDetails,
     ) -> Any:
         method = handler_call_details.method
-        start = time.perf_counter()
-        self.logger.info("gRPC request started", method=method)
-
         handler = await continuation(handler_call_details)
         if handler is None:
             return handler
 
-        # Wrap unary-unary handlers to capture response/errors
-        if handler.unary_unary:
-            original = handler.unary_unary
-
-            async def wrapped_unary_unary(request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:
-                try:
-                    response = await original(request, context)
-                    elapsed = time.perf_counter() - start
-                    self.logger.info(
-                        "gRPC request completed",
-                        method=method,
-                        duration_ms=round(elapsed * 1000, 2),
-                        status="OK",
-                    )
-                    return response
-                except Exception as exc:
-                    elapsed = time.perf_counter() - start
-                    self.logger.error(
-                        "gRPC request failed",
-                        method=method,
-                        duration_ms=round(elapsed * 1000, 2),
-                        error=str(exc),
-                    )
-                    raise
-
-            return grpc.unary_unary_rpc_method_handler(
-                wrapped_unary_unary,
-                request_deserializer=handler.request_deserializer,
-                response_serializer=handler.response_serializer,
+        @contextlib.asynccontextmanager
+        async def around(_context: Any) -> AsyncIterator[None]:
+            start = time.perf_counter()
+            self.logger.info("gRPC request started", method=method)
+            try:
+                yield
+            except Exception as exc:
+                self.logger.error(
+                    "gRPC request failed",
+                    method=method,
+                    duration_ms=round((time.perf_counter() - start) * 1000, 2),
+                    error=str(exc),
+                )
+                raise
+            self.logger.info(
+                "gRPC request completed",
+                method=method,
+                duration_ms=round((time.perf_counter() - start) * 1000, 2),
+                status="OK",
             )
 
-        return handler
+        return _wrap_handler(handler, around)
 
 
 class ErrorHandlingInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # ServerInterceptor is from untyped grpc library
@@ -79,14 +110,15 @@ class ErrorHandlingInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # 
         handler_call_details: grpc.HandlerCallDetails,
     ) -> Any:
         handler = await continuation(handler_call_details)
-        if handler is None or not handler.unary_unary:
+        if handler is None:
             return handler
 
-        original = handler.unary_unary
-
-        async def wrapped(request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:
+        @contextlib.asynccontextmanager
+        async def around(context: Any) -> AsyncIterator[None]:
             try:
-                return await original(request, context)
+                yield
+            except (aio.AbortError, asyncio.CancelledError):
+                raise  # The handler already chose the status.
             except AppError as exc:
                 error_details = json.dumps(
                     {
@@ -104,17 +136,11 @@ class ErrorHandlingInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # 
                 if inspect.iscoroutine(metadata_result):
                     await metadata_result
                 await context.abort(exc.to_grpc_status(), exc.message)
-                return None
             except Exception as exc:
                 self.logger.exception("Unhandled error in gRPC handler", error=str(exc))
                 await context.abort(grpc.StatusCode.INTERNAL, "Internal server error")
-                return None
 
-        return grpc.unary_unary_rpc_method_handler(
-            wrapped,
-            request_deserializer=handler.request_deserializer,
-            response_serializer=handler.response_serializer,
-        )
+        return _wrap_handler(handler, around)
 
 
 class MetricsInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # ServerInterceptor is from untyped grpc library
@@ -129,26 +155,19 @@ class MetricsInterceptor(aio.ServerInterceptor):  # type: ignore[misc]  # Server
         handler_call_details: grpc.HandlerCallDetails,
     ) -> Any:
         handler = await continuation(handler_call_details)
-        if handler is None or not handler.unary_unary or self._collector is None:
+        if handler is None or self._collector is None:
             return handler
 
-        original = handler.unary_unary
         method = handler_call_details.method
 
-        async def wrapped(request: Any, context: grpc.aio.ServicerContext[Any, Any]) -> Any:
+        @contextlib.asynccontextmanager
+        async def around(_context: Any) -> AsyncIterator[None]:
             start = time.perf_counter()
             try:
-                response = await original(request, context)
-                elapsed = time.perf_counter() - start
-                self._collector.observe_request(method, "OK", elapsed)
-                return response
+                yield
             except Exception:
-                elapsed = time.perf_counter() - start
-                self._collector.observe_request(method, "ERROR", elapsed)
+                self._collector.observe_request(method, "ERROR", time.perf_counter() - start)
                 raise
+            self._collector.observe_request(method, "OK", time.perf_counter() - start)
 
-        return grpc.unary_unary_rpc_method_handler(
-            wrapped,
-            request_deserializer=handler.request_deserializer,
-            response_serializer=handler.response_serializer,
-        )
+        return _wrap_handler(handler, around)

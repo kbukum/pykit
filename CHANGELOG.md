@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed `pykit-di` and the `pykit-integration` package; its cross-layer tests live with `pykit-bootstrap`.
 - `None` is an ordinary pipeline value: iterators signal exhaustion with `StopAsyncIteration` and share `pykit_provider.BoxIterator`. Cancelled debounce reads keep their value and `partition` is bounded.
 - Accumulators flush instead of discarding on idle expiry and close and keep items when a flush fails; failed dataset sources are refetched without duplicates; benchmark regressions are detected; the Qdrant store uses the async client and can be closed.
+- The HTTP client retries only idempotent methods (or `idempotent=True`), surfaces transport errors as `HttpError`, and 4xx responses no longer open the circuit breaker. gRPC discovery keeps a healthy target and drains replaced channels; gRPC interceptors cover every RPC shape without breaking synchronous health checks, and status mapping keeps auth, quota and conflict semantics. HTTP metrics use route templates with bounded labels and count failures as 500. Discovery components report provider failures and optional registration as degraded.
 
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.

@@ -39,6 +39,8 @@ class CircuitBreakerConfig:
     timeout: float = 30.0
     half_open_max_calls: int = 1
     on_state_change: Callable[[str, State, State], None] | None = None
+    is_failure: Callable[[Exception], bool] | None = None
+    """Which exceptions count against the circuit; others count as a healthy call."""
 
 
 class CircuitBreaker:
@@ -70,7 +72,10 @@ class CircuitBreaker:
             result = await fn()
         except Exception as exc:
             async with self._lock:
-                self._on_failure()
+                if self._config.is_failure is None or self._config.is_failure(exc):
+                    self._on_failure()
+                else:
+                    self._on_success()
             raise exc
         except BaseException:
             # A cancelled probe has no outcome; return its slot so another can run.

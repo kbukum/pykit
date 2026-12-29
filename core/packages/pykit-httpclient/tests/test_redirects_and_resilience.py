@@ -7,9 +7,9 @@ from collections import deque
 import httpx
 import pytest
 
-from pykit_httpclient import AuthConfig, HttpClient, HttpConfig
+from pykit_httpclient import AuthConfig, HttpClient, HttpConfig, Request
 from pykit_httpclient.errors import ErrorCode, HttpError
-from pykit_resilience import PolicyConfig, RetryConfig
+from pykit_resilience import CircuitBreakerConfig, CircuitOpenError, PolicyConfig, RetryConfig
 
 
 def _transport(handler):
@@ -66,6 +66,75 @@ async def test_resilience_retry_retries_retryable_http_errors() -> None:
 
     assert response.json() == {"attempt": 3}
     assert not attempts
+
+
+@pytest.mark.asyncio
+async def test_non_idempotent_requests_are_not_retried_by_default() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        return httpx.Response(503)
+
+    client = HttpClient(
+        HttpConfig(
+            base_url="https://api.example.com",
+            resilience=PolicyConfig(retry=RetryConfig(max_attempts=3, initial_backoff=0.0)),
+        ),
+        transport=_transport(handler),
+    )
+
+    with pytest.raises(HttpError) as exc_info:
+        await client.post("/orders")
+    assert exc_info.value.status_code == 503
+    assert calls == ["POST"]
+
+    calls.clear()
+    with pytest.raises(HttpError):
+        await client.request(Request(method="POST", path="/orders", idempotent=True))
+    assert calls == ["POST"] * 3
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_client_errors_do_not_open_the_circuit() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404 if request.url.path == "/missing" else 500)
+
+    client = HttpClient(
+        HttpConfig(
+            base_url="https://api.example.com",
+            resilience=PolicyConfig(circuit_breaker=CircuitBreakerConfig(max_failures=2)),
+        ),
+        transport=_transport(handler),
+    )
+
+    for _ in range(5):
+        with pytest.raises(HttpError):
+            await client.get("/missing")
+    for _ in range(2):
+        with pytest.raises(HttpError):
+            await client.get("/broken")
+    with pytest.raises(CircuitOpenError):
+        await client.get("/broken")
+    await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [httpx.ReadError("reset"), httpx.RemoteProtocolError("bad")], ids=["read", "protocol"]
+)
+async def test_transport_errors_are_classified(error: httpx.TransportError) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    client = HttpClient(HttpConfig(base_url="https://api.example.com"), transport=_transport(handler))
+
+    with pytest.raises(HttpError) as exc_info:
+        await client.get("/x")
+    assert exc_info.value.code == ErrorCode.CONNECTION
+    assert exc_info.value.__cause__ is error
+    await client.close()
 
 
 @pytest.mark.asyncio

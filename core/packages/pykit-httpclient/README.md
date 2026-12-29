@@ -38,9 +38,10 @@ asyncio.run(main())
 ## Key Components
 
 - **HttpClient** — Async HTTP client built on httpx with `get()`, `post()`, `put()`, `patch()`, `delete()` convenience methods and full `request()` for custom needs; handles auth injection, header merging, and automatic error classification
-- **HttpConfig** — Configuration: `name`, `base_url`, `timeout`, `headers`, `auth`, `max_retries`, `retry_backoff`, `follow_redirects`
+- **HttpConfig** — Configuration: `name`, `base_url`, `timeout`, `headers`, `auth`, `resilience`, `follow_redirects`, `max_redirects`
 - **AuthConfig** — Authentication config supporting `bearer`, `basic`, and `api_key` types
-- **Request** — Outbound request descriptor: `method`, `path`, `headers`, `query`, `body`, `auth`
+- **Request** — Outbound request descriptor: `method`, `path`, `headers`, `query`, `body`, `auth`, `idempotent`
+- **Resilience** — Retries apply only to idempotent requests (by method, or `Request(idempotent=True)`) and raise the last `HttpError`. The circuit breaker counts timeouts, connection failures, 429 and 5xx, not other 4xx.
 - **Response** — Result with `status_code`, `headers`, `body`, `is_success`, `is_error`, `json()`, and `text` properties
 - **HttpError** — Extends `AppError` with HTTP-specific `status_code`, `code` (ErrorCode), `retryable`, and `body`
 - **ErrorCode** — StrEnum classifying errors: `TIMEOUT`, `CONNECTION`, `AUTH`, `NOT_FOUND`, `RATE_LIMIT`, `VALIDATION`, `SERVER`

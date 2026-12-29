@@ -66,6 +66,7 @@ Recommended order is tracing -> logging -> auth -> validation -> handler -> metr
 - gRPC reflection is **disabled by default**. Turn it on explicitly for development only.
 - Use `pykit-security` TLS contexts to keep the workspace default at TLS 1.3 with a TLS 1.2 floor where the transport exposes version controls. Python gRPC secure credentials do not currently expose the full floor and cipher surface, so parity-sensitive enforcement remains bounded by the upstream runtime.
 - HTTP middleware never forwards tenant identity through query strings and uses bounded rate-limiting state.
+- `PrometheusMiddleware` labels `path` with the route template; without one, 404s are `<unmatched>` and raw paths are capped at 100.
 
 ## See also
 

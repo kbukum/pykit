@@ -19,6 +19,8 @@ class Request:
     query: dict[str, str] = field(default_factory=dict)
     body: Any = None
     auth: AuthConfig | None = None
+    idempotent: bool | None = None
+    """Whether retries are safe; defaults to the HTTP method's semantics."""
 
 
 @dataclass

@@ -25,20 +25,32 @@ _GRPC_TO_APP: dict[grpc.StatusCode, Callable[[str], AppError]] = {
     ),
 }
 
+_GRPC_TO_CODE: dict[grpc.StatusCode, ErrorCode] = {
+    grpc.StatusCode.UNAUTHENTICATED: ErrorCode.UNAUTHORIZED,
+    grpc.StatusCode.PERMISSION_DENIED: ErrorCode.FORBIDDEN,
+    grpc.StatusCode.RESOURCE_EXHAUSTED: ErrorCode.RATE_LIMITED,
+    grpc.StatusCode.ALREADY_EXISTS: ErrorCode.ALREADY_EXISTS,
+    grpc.StatusCode.ABORTED: ErrorCode.CONFLICT,
+    grpc.StatusCode.FAILED_PRECONDITION: ErrorCode.CONFLICT,
+    grpc.StatusCode.OUT_OF_RANGE: ErrorCode.INVALID_INPUT,
+    grpc.StatusCode.CANCELLED: ErrorCode.CANCELLED,
+}
+
 
 def grpc_error_to_app_error(rpc_error: grpc.RpcError) -> AppError:
     """Convert a :class:`grpc.RpcError` to an :class:`AppError`.
 
-    Known status codes are mapped to specific subtypes; everything else
-    falls back to a generic :class:`AppError`.
+    Known status codes keep their meaning; everything else falls back to a
+    generic internal :class:`AppError`. The RPC error is kept as the cause.
     """
     code: grpc.StatusCode = rpc_error.code()
     details: str = rpc_error.details()
     factory = _GRPC_TO_APP.get(code)
     if factory is not None:
-        return factory(details)
-
-    return AppError(ErrorCode.INTERNAL, details or f"gRPC error: {code.name}")
+        error = factory(details)
+    else:
+        error = AppError(_GRPC_TO_CODE.get(code, ErrorCode.INTERNAL), details or f"gRPC error: {code.name}")
+    return error.with_cause(rpc_error)
 
 
 # ---------------------------------------------------------------------------
