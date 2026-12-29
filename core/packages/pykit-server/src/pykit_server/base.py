@@ -1,7 +1,7 @@
 """BaseServer — gRPC server bootstrap with health service and graceful shutdown.
 
-Supports gRPC reflection for service discovery out of the box. Use ``grpcurl``
-to list and call services on a running server::
+Supports gRPC reflection for service discovery out of the box. With reflection
+enabled on a local plaintext server, use ``grpcurl`` to list and call services::
 
     # List all services
     grpcurl -plaintext localhost:50051 list
@@ -12,16 +12,17 @@ to list and call services on a running server::
     # Call an RPC
     grpcurl -plaintext -d '{"field": "value"}' localhost:50051 my.package.MyService/MyMethod
 
-Reflection is disabled by default. Enable it explicitly for development::
+Servers bind loopback by default and need TLS ``credentials``; plaintext must be
+requested with ``insecure=True``. Reflection is disabled by default. Enable it
+explicitly for development::
 
-    server = MyServer(reflection_enabled=True)
+    server = MyServer(insecure=True, reflection_enabled=True)
 """
 
 from __future__ import annotations
 
 import asyncio
 import signal
-from typing import cast
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
@@ -29,6 +30,7 @@ from grpc_reflection.v1alpha import reflection
 
 import pykit_logging as log
 from pykit_component import Health, HealthStatus
+from pykit_errors import AppError
 
 
 class BaseServer:
@@ -42,9 +44,9 @@ class BaseServer:
     Parameters
     ----------
     host:
-        Bind address (default ``"0.0.0.0"``).
+        Bind address (default ``"127.0.0.1"``). Bind other interfaces explicitly.
     port:
-        TCP port (default ``50051``).
+        TCP port (default ``50051``); ``0`` picks a free port, see ``bound_port``.
     max_workers:
         Maximum concurrent RPC handlers.
     graceful_shutdown_timeout:
@@ -56,19 +58,34 @@ class BaseServer:
         The health and reflection services are always included automatically.
     reflection_enabled:
         Whether to enable gRPC server reflection (default ``False``).
+    credentials:
+        TLS or mTLS server credentials, for example from ``credentials_from_files``.
+    insecure:
+        Serve plaintext. Exactly one of ``credentials`` and ``insecure`` is required.
+
+    Raises
+    ------
+    AppError
+        If neither or both of ``credentials`` and ``insecure`` are given.
     """
 
     def __init__(
         self,
         *,
-        host: str = "0.0.0.0",
+        host: str = "127.0.0.1",
         port: int = 50051,
         max_workers: int = 10,
         graceful_shutdown_timeout: float = 30.0,
         interceptors: list[grpc.aio.ServerInterceptor] | None = None,
         reflection_service_names: list[str] | None = None,
         reflection_enabled: bool = False,
+        credentials: grpc.ServerCredentials | None = None,
+        insecure: bool = False,
     ) -> None:
+        if (credentials is None) != insecure:
+            raise AppError.invalid_input(
+                "credentials", "pass TLS credentials, or insecure=True for plaintext, but not both"
+            )
         self.host = host
         self.port = port
         self.max_workers = max_workers
@@ -76,6 +93,8 @@ class BaseServer:
         self.interceptors = interceptors or []
         self.reflection_service_names = reflection_service_names or []
         self.reflection_enabled = reflection_enabled
+        self._credentials = credentials
+        self._bound_port: int | None = None
         self._server: grpc.aio.Server | None = None
         self._health_servicer: health.HealthServicer | None = None
         self._shutdown_event = asyncio.Event()
@@ -117,9 +136,17 @@ class BaseServer:
             )
 
         bind_address = f"{self.host}:{self.port}"
-        self._server.add_insecure_port(bind_address)
+        if self._credentials is None:
+            self._bound_port = self._server.add_insecure_port(bind_address)
+        else:
+            self._bound_port = self._server.add_secure_port(bind_address, self._credentials)
         await self._server.start()
-        self.logger.info("gRPC server started", address=bind_address)
+        self.logger.info("gRPC server started", address=bind_address, tls=self._credentials is not None)
+
+    @property
+    def bound_port(self) -> int | None:
+        """Port the server listens on once started."""
+        return self._bound_port
 
     async def register_services(self, server: grpc.aio.Server) -> None:
         """Override to register gRPC service implementations on the server."""
@@ -177,33 +204,6 @@ class BaseServer:
             return Health(name=self.name, status=HealthStatus.HEALTHY, message="serving")
         return Health(name=self.name, status=HealthStatus.UNHEALTHY, message="not running")
 
-    def add_secure_port(
-        self,
-        address: str,
-        credentials: grpc.ServerCredentials,
-    ) -> int:
-        """Bind with TLS/mTLS credentials.
-
-        Args:
-            address: Address to bind, e.g. ``"[::]:443"``.
-            credentials: gRPC server credentials (TLS or mTLS).
-
-        Returns:
-            The port number assigned by the OS (0 if address included explicit port).
-
-        Example::
-
-            from pykit_server import BaseServer
-            import grpc
-
-            server = BaseServer(...)
-            creds = grpc.ssl_server_credentials([(cert_chain, private_key)])
-            server.add_secure_port("[::]:443", creds)
-        """
-        if self._server is None:
-            raise RuntimeError("Server has not been started; call start() first.")
-        return cast("int", self._server.add_secure_port(address, credentials))
-
     @classmethod
     def credentials_from_files(
         cls,
@@ -219,7 +219,7 @@ class BaseServer:
             ca_file: Optional path to the CA certificate for mTLS client verification.
 
         Returns:
-            ``grpc.ServerCredentials`` suitable for ``add_secure_port``.
+            ``grpc.ServerCredentials`` for the ``credentials`` argument.
         """
         with open(cert_file, "rb") as f:
             cert_chain = f.read()

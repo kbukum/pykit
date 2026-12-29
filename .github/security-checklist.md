@@ -31,6 +31,7 @@ pykit is a library. For each item a change touches, keep the named proof passing
 | --- | --- |
 | TLS floor 1.2 (default 1.3), secure headers, exact-origin CORS, no query-string tokens | [security](../core/packages/pykit-security/tests/test_security.py) |
 | Cross-origin redirects drop credentials | [redirects](../core/packages/pykit-httpclient/tests/test_redirects_and_resilience.py) |
+| gRPC servers bind loopback and serve plaintext only on request | [server transport](../core/packages/pykit-server/tests/test_server_transport.py) |
 | Logs mask secrets | [masking](../core/packages/pykit-logging/tests/test_masking.py) |
 | Dead letters redact sensitive values | [middleware](../core/packages/pykit-messaging/tests/test_middleware_stack.py) |
 | Encryption uses a fresh salt and nonce and detects tampering | [encryption](../core/packages/pykit-encryption/tests/test_encryption_comprehensive.py), [properties](../core/packages/pykit-encryption/tests/test_encryption_properties.py) |
