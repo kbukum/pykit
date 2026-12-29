@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pykit_git import repo as git_repo
 from pykit_git.cli.env import git_env
+from pykit_git.operands import require_operand
 
 
 class RepoBuilder:
@@ -61,8 +62,9 @@ class RepoBuilder:
 
     def with_checkout(self, branch: str) -> RepoBuilder:
         """Switch to the named branch."""
+        require_operand("branch", branch)
         subprocess.run(
-            ["git", "checkout", branch],
+            ["git", "checkout", "--end-of-options", branch, "--"],
             cwd=self._root,
             capture_output=True,
             check=True,

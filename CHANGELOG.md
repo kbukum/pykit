@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed the orphan root `uv.lock`; `core/uv.lock` and `contrib/uv.lock` are the only lockfiles.
 - CI and `make check` audit every locked dependency (all extras) for vulnerabilities and licenses, scan the full history for secrets, and lint workflows.
 - Git hooks and tests drop git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE`, ...), and `pykit-git`'s CLI backend and test utilities no longer inherit them, so they cannot act on another repository. Git config injected through `GIT_CONFIG_*` no longer applies to the CLI backend.
+- `pykit-git` no longer lets revisions, ref names, remotes, refspecs, config keys or clone URLs be read as git options; values starting with `-` raise `AppError` (invalid input).
 
 ### Fixed
 
@@ -60,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-git**: the `extra_args` fields and the `ExtraArgs` alias are removed; they passed unchecked options to git (the pygit2 backend ignored them). Use the CLI backend's `exec()` for raw commands.
+- **pykit-git**: operands starting with `-`, empty or containing NUL are rejected. CLI `rev_parse` now verifies exactly one object, and CLI `checkout` without `create` only takes revisions (use `checkout_files` for paths).
 - **pykit-mcp requires `mcp>=2.2.0`** to pick up MCP security fixes. `create_server` returns an mcp 2.x `Server` that reports the configured version; tool failures and sensitivity/approval denials still come back as `is_error` tool results.
 - **pykit-kafka → pykit-messaging**: The `pykit-kafka` package has been replaced by `pykit-messaging`
   - Abstract protocols (`MessageProducer`, `MessageConsumer`, `Message`, `Event`) in `pykit_messaging`

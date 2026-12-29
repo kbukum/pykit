@@ -14,6 +14,7 @@ from pykit_git.errors import (
     ref_not_found,
     remote_not_found,
 )
+from pykit_git.operands import require_operand
 from pykit_git.options import CleanOptions, FetchOptions, PushOptions
 from pykit_git.types import Branch, BranchFilter, Oid, Remote, Tag
 
@@ -49,6 +50,7 @@ def list_tags(repo: pygit2.Repository) -> list[Tag]:
 
 def create_branch(repo: pygit2.Repository, name: str, target: str) -> None:
     """Create a branch at the given target."""
+    require_operand("name", name)
     commit = commit_for_ref(repo, target)
     try:
         repo.create_branch(name, commit)
@@ -69,6 +71,7 @@ def delete_branch(repo: pygit2.Repository, name: str) -> None:
 
 def create_tag(repo: pygit2.Repository, name: str, target: str, message: str) -> None:
     """Create an annotated tag when message is non-empty, or a lightweight tag otherwise."""
+    require_operand("name", name)
     commit = commit_for_ref(repo, target)
     try:
         if message:

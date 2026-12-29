@@ -10,6 +10,7 @@ from pykit_git.cli.env import git_env
 from pykit_git.cli.exec_runner import SubprocessExecutor
 from pykit_git.cli.read import _parse_oid
 from pykit_git.errors import internal_error, merge_conflict
+from pykit_git.operands import require_operand
 from pykit_git.options import CheckoutOptions, CherryPickOptions, CommitOptions, MergeOptions, RebaseOptions
 from pykit_git.types import (
     EntryState,
@@ -69,7 +70,6 @@ class WriteBackend(abc.ABC):
             args.append("-S")
         if options.amend:
             args.append("--amend")
-        args.extend(options.extra_args)
         env = _commit_env(options)
         try:
             subprocess.run(args, cwd=self._executor.cwd, capture_output=True, check=True, env=env)
@@ -86,8 +86,7 @@ class WriteBackend(abc.ABC):
             args.append("--ff-only")
         if options.squash:
             args.append("--squash")
-        args.extend(options.extra_args)
-        args.append(branch)
+        args.extend(["--end-of-options", require_operand("branch", branch)])
         result = self._executor.run(*args)
         output = (result.stdout + result.stderr).decode(errors="replace")
         head = self.rev_parse("HEAD")
@@ -111,8 +110,7 @@ class WriteBackend(abc.ABC):
             args.append("-i")
         if options.autosquash:
             args.append("--autosquash")
-        args.extend(options.extra_args)
-        args.append(onto)
+        args.extend(["--end-of-options", require_operand("onto", onto)])
         result = self._executor.run(*args)
         head = self.rev_parse("HEAD")
         if result.returncode == 0:
@@ -151,8 +149,7 @@ class WriteBackend(abc.ABC):
             args.extend(["-m", str(options.mainline)])
         if options.no_commit:
             args.append("--no-commit")
-        args.extend(options.extra_args)
-        args.append(commit)
+        args.extend(["--end-of-options", require_operand("commit", commit)])
         result = self._executor.run(*args)
         if result.returncode != 0:
             conflicts = _unmerged_paths(self._executor)
@@ -172,7 +169,8 @@ class WriteBackend(abc.ABC):
         self._executor.exec("cherry-pick", "--abort")
 
     def reset(self, target: str, mode: ResetMode) -> None:
-        self._executor.exec("reset", f"--{mode.value}", target)
+        require_operand("target", target)
+        self._executor.exec("reset", f"--{mode.value}", "--end-of-options", target, "--")
 
     def checkout(self, ref_name: str, opts: CheckoutOptions | None = None) -> None:
         options = opts or CheckoutOptions()
@@ -181,11 +179,11 @@ class WriteBackend(abc.ABC):
             args.append("-f")
         if options.detach:
             args.append("--detach")
-        args.extend(options.extra_args)
+        require_operand("ref_name", ref_name)
         if options.create:
             args.extend(["-b", ref_name])
         else:
-            args.append(ref_name)
+            args.extend(["--end-of-options", ref_name, "--"])
         self._executor.exec(*args)
 
     def checkout_files(self, *paths: str) -> None:

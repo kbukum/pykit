@@ -12,6 +12,7 @@ pykit is a library. For each item a change touches, keep the named proof passing
 | Query parameters are bounded and unknown columns ignored | [query properties](../core/packages/pykit-database/tests/test_query_properties.py), [query](../core/packages/pykit-database/tests/test_query.py) |
 | Local storage rejects path traversal | [storage](../core/packages/pykit-storage/tests/test_storage_extended.py) |
 | Subprocesses never use a shell and cap output | [no shell](../core/packages/pykit-process/tests/test_no_shell.py), [process](../core/packages/pykit-process/tests/test_process.py) |
+| Git operands are never read as options | [git](../core/packages/pykit-git/tests/test_option_injection.py) |
 | MCP input and result sizes are limited | [MCP](../core/packages/pykit-mcp/tests/test_mcp_more.py) |
 
 ## Authentication and authorization

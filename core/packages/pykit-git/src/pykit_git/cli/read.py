@@ -8,6 +8,7 @@ from typing import NoReturn
 
 from pykit_git.cli.exec_runner import SubprocessExecutor
 from pykit_git.errors import ambiguous_ref, internal_error, operation_not_supported, ref_not_found
+from pykit_git.operands import require_operand
 from pykit_git.options import BlameOptions, DescribeOptions, GrepOptions, LogOptions
 from pykit_git.types import (
     BlameLine,
@@ -68,7 +69,7 @@ class ReadBackend:
 
     def describe(self, opts: DescribeOptions | None = None) -> str:
         options = opts or DescribeOptions()
-        args = ["describe", "--tags", *options.extra_args]
+        args = ["describe", "--tags"]
         if options.match is not None:
             args.extend(["--match", options.match])
         result = self._executor.run(*args)
@@ -80,7 +81,8 @@ class ReadBackend:
         _raise_git_error(result, *args, refname="HEAD")
 
     def rev_parse(self, revision: str) -> Oid:
-        result = self._executor.run("rev-parse", revision)
+        require_operand("revision", revision)
+        result = self._executor.run("rev-parse", "--verify", "--end-of-options", revision)
         if result.returncode != 0:
             _raise_git_error(result, "rev-parse", revision, refname=revision)
         return _parse_oid(result.stdout.decode(errors="replace").strip())
@@ -90,10 +92,10 @@ class ReadBackend:
         args = ["grep", "-n", "--null"]
         if options.ignore_case:
             args.append("-i")
-        args.extend(options.extra_args)
         args.extend(["-e", pattern])
         if revision:
-            args.append(revision)
+            args.extend(["--end-of-options", require_operand("revision", revision)])
+        args.append("--")
         result = self._executor.run(*args)
         if result.returncode not in (0, 1):
             _raise_git_error(result, *args, refname=revision)
@@ -120,7 +122,8 @@ class ReadBackend:
         return matches
 
     def show(self, object_spec: str) -> bytes:
-        result = self._executor.run("show", object_spec)
+        require_operand("object_spec", object_spec)
+        result = self._executor.run("show", "--end-of-options", object_spec)
         if result.returncode != 0:
             _raise_git_error(result, "show", object_spec, refname=object_spec)
         return result.stdout
