@@ -269,10 +269,9 @@ class TestMultipleTriggers:
         await acc.push(1)
         assert flushed == []
 
-        await asyncio.sleep(0.04)
-        await acc.push(2)  # time trigger fires
-        assert len(flushed) == 1
-        assert flushed[0] == [1, 2]
+        await asyncio.sleep(0.04)  # the idle timer flushes without another push
+        assert flushed == [[1]]
+        await acc.aclose()
 
 
 # ---------------------------------------------------------------------------
@@ -435,10 +434,8 @@ class TestCallbackException:
 
         assert call_count == 1
 
-        # Accumulator should still be usable after exception
-        # Buffer was cleared before on_flush was called, so count is 0
-        await acc.push(3)
-        assert acc.count == 1
+        # The failed batch stays buffered for the next attempt
+        assert acc.count == 2
 
     async def test_manual_flush_callback_raises(self):
         async def bad_on_flush(items: list[int]) -> None:
@@ -450,8 +447,8 @@ class TestCallbackException:
         with pytest.raises(RuntimeError, match="flush boom"):
             await acc.flush()
 
-        # Buffer should be cleared even though callback raised
-        assert acc.count == 0
+        # A failed flush keeps the items
+        assert acc.count == 1
 
 
 # ---------------------------------------------------------------------------
@@ -509,9 +506,6 @@ class TestIntegrationLifecycle:
         # Buffer has [2, 3, 4] due to FIFO
         assert acc.count == 3
 
-        await asyncio.sleep(0.04)
-        await acc.push(99)  # time trigger fires
-        assert len(flushed) == 1
-        # Before flush, buffer was [2,3,4] then 99 pushed → [3,4,99] due to FIFO
-        # Then trigger checked before eviction? Let's verify the actual items
-        assert 99 in flushed[0]
+        await asyncio.sleep(0.04)  # the idle timer flushes what FIFO kept
+        assert flushed == [[2, 3, 4]]
+        await acc.aclose()

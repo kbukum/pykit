@@ -94,6 +94,27 @@ class BenchRunComparator:
                             )
                         )
 
+        # Branch accuracy is comparable even without a metric suite.
+        for name, branch in target.branches.items():
+            base_branch = base.branches.get(name)
+            if base_branch is None:
+                continue
+            for key, new_value in branch.metrics.items():
+                old_value = base_branch.metrics.get(key)
+                if old_value is None:
+                    continue
+                d = new_value - old_value
+                changes.append(
+                    MetricChange(
+                        name=f"{name}.{key}",
+                        old_value=old_value,
+                        new_value=new_value,
+                        delta=d,
+                        improved=d > 0,
+                        significant=abs(d) >= self._threshold,
+                    )
+                )
+
         # Per-sample correctness changes
         base_correct = {s.id: s.correct for s in base.samples}
         fixed: list[str] = []

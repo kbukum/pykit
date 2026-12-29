@@ -21,6 +21,7 @@ await store.upsert(
     vector=[0.1, 0.2, 0.3],
     payload=PointPayload(fields={"tenant_id": "tenant-a", "lang": "en"}),
 )
+await store.close()
 ```
 
 ## Registering the backend

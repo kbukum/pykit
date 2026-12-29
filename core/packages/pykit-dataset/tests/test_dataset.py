@@ -525,6 +525,51 @@ class TestCollector:
         assert result.total_items < 1000
 
     @pytest.mark.asyncio
+    async def test_failed_source_is_refetched_without_duplicates(self, tmp_path: Path) -> None:
+        class FlakySource:
+            def __init__(self) -> None:
+                self.attempts = 0
+
+            @property
+            def name(self) -> str:
+                return "flaky"
+
+            async def fetch(self) -> AsyncIterator[DataItem]:
+                self.attempts += 1
+                yield _make_item(content=b"one")
+                if self.attempts == 1:
+                    raise ConnectionError("lost")
+                yield _make_item(content=b"two")
+
+        source = FlakySource()
+        out = tmp_path / "out"
+        first = await Collector(sources=[source], config=CollectorConfig(output_dir=out)).run()
+        second = await Collector(sources=[source], config=CollectorConfig(output_dir=out)).run()
+
+        assert first.failed_sources == ["flaky"]
+        assert second.failed_sources == []
+        assert source.attempts == 2
+        assert sorted(p.read_bytes() for p in (out / "real").iterdir()) == [b"one", b"two"]
+
+    @pytest.mark.asyncio
+    async def test_hung_source_times_out_and_is_not_cached(self, tmp_path: Path) -> None:
+        class HungSource:
+            @property
+            def name(self) -> str:
+                return "hung"
+
+            async def fetch(self) -> AsyncIterator[DataItem]:
+                await asyncio.Event().wait()
+                yield _make_item()
+
+        config = CollectorConfig(output_dir=tmp_path / "out", source_timeout=0.05)
+        async with asyncio.timeout(2):
+            result = await Collector(sources=[HungSource()], config=config).run()
+
+        assert result.failed_sources == ["hung"]
+        assert _load_manifest(config.output_dir)["sources"]["hung"]["status"] == "failed"
+
+    @pytest.mark.asyncio
     async def test_transforms_applied(self, tmp_path: Path) -> None:
         items = [_make_item(content=b"raw")]
         source = StubSource(items)

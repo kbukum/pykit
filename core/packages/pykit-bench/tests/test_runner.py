@@ -6,8 +6,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from pykit_bench.comparator import BenchRunComparator
 from pykit_bench.result import BenchRunResult, MetricResult
 from pykit_bench.runner import BenchRunner, BranchConfig, RunOptions
+from pykit_bench.storage import FileRunStorage
 from pykit_bench.types import BenchSample, Prediction
 
 # ---------------------------------------------------------------------------
@@ -307,6 +309,31 @@ class TestBenchRunnerRun:
 
         comparator.compare.assert_not_called()
         assert isinstance(result, BenchRunResult)
+
+    async def test_regression_against_stored_run_is_detected(self, tmp_path):
+        loader = _make_loader(_samples())
+        storage = FileRunStorage(tmp_path)
+
+        async def run(label: str) -> BenchRunResult:
+            runner = BenchRunner()
+            runner.register("b", _make_evaluator("b", label=label))
+            runner.with_storage(storage)
+            runner.with_comparator(BenchRunComparator())
+            return await runner.run(loader, opts=RunOptions(fail_on_regression=True))
+
+        baseline = await run("pos")
+        with pytest.raises(RuntimeError, match="Regression detected"):
+            await run("other")
+
+        assert len(storage.list_runs()) == 2
+        assert baseline.id in {summary.id for summary in storage.list_runs()}
+
+    async def test_fail_on_regression_requires_a_baseline_store(self):
+        runner = BenchRunner()
+        runner.register("b", _make_evaluator("b"))
+
+        with pytest.raises(ValueError, match="fail_on_regression"):
+            await runner.run(_make_loader(_samples()), opts=RunOptions(fail_on_regression=True))
 
     async def test_multiple_branches(self):
         samples = _samples()

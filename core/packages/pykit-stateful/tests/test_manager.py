@@ -18,20 +18,76 @@ async def _wait_until(predicate: Callable[[], bool], timeout: float = 0.3) -> No
         await asyncio.sleep(0.01)
 
 
+class TestNoDiscard:
+    @pytest.mark.asyncio
+    async def test_failed_flush_keeps_items(self) -> None:
+        flushed: list[list[int]] = []
+        fail = True
+
+        async def on_flush(items: list[int]) -> None:
+            if fail:
+                raise ConnectionError("down")
+            flushed.append(items)
+
+        accumulator = Accumulator(AccumulatorConfig(), on_flush)
+        await accumulator.push(1)
+        with pytest.raises(ConnectionError):
+            await accumulator.flush()
+        fail = False
+        await accumulator.push(2)
+        await accumulator.aclose()
+
+        assert flushed == [[1, 2]]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "config",
+        [AccumulatorConfig(ttl=0.02), AccumulatorConfig(flush_interval=0.02)],
+        ids=["ttl", "interval"],
+    )
+    async def test_idle_buffer_is_flushed(self, config: AccumulatorConfig) -> None:
+        flushed: list[list[int]] = []
+
+        async def on_flush(items: list[int]) -> None:
+            flushed.append(items)
+
+        async with Accumulator(config, on_flush) as accumulator:
+            await accumulator.push(1)
+            await _wait_until(lambda: flushed == [[1]], timeout=1)
+
+    @pytest.mark.asyncio
+    async def test_manager_keeps_accumulator_whose_flush_fails(self) -> None:
+        async def on_flush(_items: list[int]) -> None:
+            raise ConnectionError("down")
+
+        manager: Manager[str, int] = Manager(
+            lambda _key: Accumulator(AccumulatorConfig(ttl=60), on_flush), cleanup_interval=0
+        )
+        await manager.push("k", 1)
+        accumulator = await manager.get("k")
+        assert accumulator is not None
+        accumulator._last_activity -= 120
+
+        assert await manager.cleanup() == 0
+        assert await manager.keys() == ["k"]
+        with pytest.raises(ExceptionGroup):
+            await manager.aclose()
+
+
 class TestAccumulatorTTL:
     @pytest.mark.asyncio
-    async def test_ttl_cleanup_clears_buffer(self) -> None:
+    async def test_ttl_expiry_flushes_buffer(self) -> None:
         flushed: list[list[int]] = []
 
         async def on_flush(items: list[int]) -> None:
             flushed.append(items)
 
         accumulator = Accumulator(AccumulatorConfig(ttl=0.05), on_flush)
-        assert accumulator._ttl_task is None
+        assert accumulator._timer_task is None
         await accumulator.push(1)
-        assert accumulator._ttl_task is not None
+        assert accumulator._timer_task is not None
         await _wait_until(lambda: accumulator.count == 0)
-        assert flushed == []
+        assert flushed == [[1]]
         await accumulator.aclose()
 
 
@@ -102,7 +158,7 @@ def test_construct_outside_running_loop_does_not_start_task() -> None:
     accumulator = Accumulator(AccumulatorConfig(ttl=0.05), on_flush)
     manager: Manager[str, int] = Manager(lambda _key: accumulator, cleanup_interval=0.01)
 
-    assert accumulator._ttl_task is None
+    assert accumulator._timer_task is None
     assert manager._cleanup_task is None
 
 
@@ -142,7 +198,7 @@ async def test_aclose_is_idempotent_and_cancels_cleanup() -> None:
 
     accumulator = Accumulator(AccumulatorConfig(ttl=0.2), on_flush)
     await accumulator.push(1)
-    task = accumulator._ttl_task
+    task = accumulator._timer_task
     assert task is not None
     await accumulator.aclose()
     await accumulator.aclose()

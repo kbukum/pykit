@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import time
 from collections import Counter
@@ -88,6 +89,14 @@ class BenchRunner[L]:
     ) -> BenchRunResult:
         if opts is None:
             opts = RunOptions()
+        if opts.fail_on_regression and (self._comparator is None or self._storage is None):
+            raise ValueError("fail_on_regression requires a comparator and storage")
+
+        # Read the baseline before this run is saved, or it would be compared with itself.
+        previous: BenchRunResult | None = None
+        if self._comparator is not None and self._storage is not None:
+            with contextlib.suppress(FileNotFoundError):
+                previous = self._storage.latest()
 
         start = time.monotonic()
 
@@ -190,7 +199,7 @@ class BenchRunner[L]:
         # 4. Build result
         elapsed_ms = int((time.monotonic() - start) * 1000)
         now = datetime.now(tz=UTC)
-        run_id = f"{opts.tag}_{now.strftime('%Y%m%d_%H%M%S')}"
+        run_id = f"{opts.tag}_{now.strftime('%Y%m%d_%H%M%S_%f')}"
 
         bench_result = BenchRunResult(
             id=run_id,
@@ -218,14 +227,9 @@ class BenchRunner[L]:
                 continue
 
         # 7. Compare with previous
-        if self._comparator is not None and self._storage is not None:
-            try:
-                prev = self._storage.latest()
-                if prev.id != bench_result.id:
-                    diff = self._comparator.compare(prev, bench_result)
-                    if opts.fail_on_regression and diff.has_regression():
-                        raise RuntimeError(f"Regression detected:\n{diff.summary()}")
-            except FileNotFoundError:
-                return bench_result
+        if self._comparator is not None and previous is not None:
+            diff = self._comparator.compare(previous, bench_result)
+            if opts.fail_on_regression and diff.has_regression():
+                raise RuntimeError(f"Regression detected:\n{diff.summary()}")
 
         return bench_result

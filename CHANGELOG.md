@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Failed component starts stop every component, including the failing one; shutdown runs every stop hook and component with bounded stops and reports all errors. Closing SSE clients wakes receivers.
 - Removed `pykit-di` and the `pykit-integration` package; its cross-layer tests live with `pykit-bootstrap`.
 - `None` is an ordinary pipeline value: iterators signal exhaustion with `StopAsyncIteration` and share `pykit_provider.BoxIterator`. Cancelled debounce reads keep their value and `partition` is bounded.
+- Accumulators flush instead of discarding on idle expiry and close and keep items when a flush fails; failed dataset sources are refetched without duplicates; benchmark regressions are detected; the Qdrant store uses the async client and can be closed.
 
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.

@@ -62,6 +62,16 @@ def _save_manifest(output_dir: Path, manifest: dict[str, Any]) -> None:
     path.write_text(json.dumps(manifest, indent=2, default=str))
 
 
+def _remove_previous_files(output_dir: Path, manifest: dict[str, Any], source_name: str) -> None:
+    """Delete the files an earlier attempt saved for *source_name*, so refetching does not duplicate."""
+    root = output_dir.resolve()
+    previous = manifest.get("sources", {}).get(source_name, {})
+    for relative in previous.get("files", []):
+        path = (root / str(relative)).resolve()
+        if path.is_relative_to(root):
+            path.unlink(missing_ok=True)
+
+
 @runtime_checkable
 class ProgressCallback(Protocol):
     """Callback protocol for reporting collection progress."""
@@ -148,6 +158,7 @@ class CollectorResult:
     ai_count: int = 0
     source_stats: dict[str, dict[str, int]] = field(default_factory=dict)
     cached_sources: list[str] = field(default_factory=list)
+    failed_sources: list[str] = field(default_factory=list)
     publish_results: list[PublishResult] = field(default_factory=list)
     duration_seconds: float = 0.0
     output_dir: Path = field(default_factory=lambda: Path("."))
@@ -212,75 +223,84 @@ class Collector:
         logger.info("Fetching from %s", source.name)
         src_real = 0
         src_ai = 0
+        files: list[str] = []
+        status = "done"
+
+        with manifest_lock:
+            _remove_previous_files(self._config.output_dir, manifest, source.name)
 
         try:
             timeout = self._config.source_timeout
-            deadline = time.monotonic() + timeout if timeout > 0 else float("inf")
 
-            async for item in source.fetch():
-                if self._cancelled:
-                    logger.info("Cancelled, stopping %s", source.name)
-                    break
-
-                if timeout > 0 and time.monotonic() > deadline:
-                    logger.warning("Timeout for %s after %.0fs", source.name, timeout)
-                    break
-
-                # Apply transforms
-                transformed: DataItem | None = item
-                for t in self._transforms:
-                    if transformed is None:
+            async with asyncio.timeout(timeout if timeout > 0 else None):
+                async for item in source.fetch():
+                    if self._cancelled:
+                        logger.info("Cancelled, stopping %s", source.name)
                         break
-                    transformed = t.apply(transformed)
-                if transformed is None:
-                    progress.on_item_skipped(source.name, "filtered by transform")
-                    continue
 
-                # Save to disk with unique filename
-                file_idx = self._next_file_idx()
-                subdir = real_dir if transformed.label == Label.REAL else ai_dir
-                path = subdir / f"{file_idx:06d}{transformed.extension}"
-                path.write_bytes(transformed.content)
+                    # Apply transforms
+                    transformed: DataItem | None = item
+                    for t in self._transforms:
+                        if transformed is None:
+                            break
+                        transformed = t.apply(transformed)
+                    if transformed is None:
+                        progress.on_item_skipped(source.name, "filtered by transform")
+                        continue
 
-                if transformed.label == Label.REAL:
-                    src_real += 1
-                else:
-                    src_ai += 1
+                    # Save to disk with unique filename
+                    file_idx = self._next_file_idx()
+                    subdir = real_dir if transformed.label == Label.REAL else ai_dir
+                    path = subdir / f"{file_idx:06d}{transformed.extension}"
+                    path.write_bytes(transformed.content)
+                    files.append(path.relative_to(self._config.output_dir).as_posix())
 
-                async with result_lock:
                     if transformed.label == Label.REAL:
-                        result.real_count += 1
+                        src_real += 1
                     else:
-                        result.ai_count += 1
-                    result.total_items += 1
-                    total_count = result.total_items
+                        src_ai += 1
 
-                progress.on_item_saved(
-                    source.name,
-                    transformed.label,
-                    src_real + src_ai,
-                    total_count,
-                )
+                    async with result_lock:
+                        if transformed.label == Label.REAL:
+                            result.real_count += 1
+                        else:
+                            result.ai_count += 1
+                        result.total_items += 1
+                        total_count = result.total_items
 
-                # Yield control so other sources can run
-                if (src_real + src_ai) % 10 == 0:
-                    await asyncio.sleep(0)
+                    progress.on_item_saved(
+                        source.name,
+                        transformed.label,
+                        src_real + src_ai,
+                        total_count,
+                    )
+
+                    # Yield control so other sources can run
+                    if (src_real + src_ai) % 10 == 0:
+                        await asyncio.sleep(0)
 
         except Exception as exc:
+            status = "failed"
             logger.exception("Error fetching from %s", source.name)
             progress.on_source_error(source.name, exc)
+
+        if self._cancelled and status == "done":
+            status = "partial"
 
         src_stats = {"total": src_real + src_ai, "real": src_real, "ai": src_ai}
         async with result_lock:
             result.source_stats[source.name] = src_stats
+            if status == "failed":
+                result.failed_sources.append(source.name)
         progress.on_source_done(source.name, src_stats)
 
-        # Update manifest so this source is cached for next run
+        # Only "done" sources are skipped on the next run.
         with manifest_lock:
             manifest.setdefault("sources", {})[source.name] = {
                 "config": _source_cache_key(source),
                 "stats": src_stats,
-                "status": "done" if not self._cancelled else "partial",
+                "status": status,
+                "files": files,
             }
             _save_manifest(self._config.output_dir, manifest)
 
@@ -309,8 +329,8 @@ class Collector:
         result_lock = asyncio.Lock()
         total_sources = len(self._sources)
 
-        # Load manifest for cache checking
-        manifest = _load_manifest(out) if not cfg.force else {}
+        # Load manifest for cache checking and to replace files from earlier attempts
+        manifest = _load_manifest(out)
         manifest_lock = threading.Lock()
 
         # Check which sources need fetching vs cached
@@ -332,10 +352,9 @@ class Collector:
         if not sources_to_fetch:
             logger.info("All sources cached, nothing to fetch")
         else:
-            # Adjust file index past existing files to avoid collisions on incremental builds
-            existing_real = len(list(real_dir.glob("*"))) if real_dir.exists() else 0
-            existing_ai = len(list(ai_dir.glob("*"))) if ai_dir.exists() else 0
-            self._file_idx = existing_real + existing_ai
+            # Start the file index past existing files to avoid overwriting on incremental builds
+            stems = (path.stem for directory in (real_dir, ai_dir) for path in directory.glob("*"))
+            self._file_idx = max((int(stem) + 1 for stem in stems if stem.isdigit()), default=0)
 
             # Fetch sources sequentially — HF sources use asyncio.to_thread internally
             # so the event loop stays responsive for progress display updates
