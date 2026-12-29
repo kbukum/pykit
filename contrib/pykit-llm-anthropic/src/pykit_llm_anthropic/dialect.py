@@ -8,20 +8,31 @@ from typing import Any
 
 import httpx
 
-from pykit_ai import ContentBlock, FinishReason, TextBlock, ToolResultBlock, ToolUseBlock, Usage
+from pykit_ai import (
+    ContentBlock,
+    FinishReason,
+    MessageStart,
+    MessageStop,
+    StreamEvent,
+    TextBlock,
+    TextDelta,
+    ToolResultBlock,
+    ToolUseBlock,
+    Usage,
+    UsageDelta,
+)
 from pykit_llm.config import LLMConfig
 from pykit_llm.errors import LLMError, LLMErrorCode, malformed_response
 from pykit_llm.provider import ProviderBase
+from pykit_llm.tool_stream import ToolCallAssembler, truncated_stream
 from pykit_llm.types import (
     AssistantMessage,
     CompletionRequest,
     CompletionResponse,
     Message,
-    StreamChunk,
     SystemMessage,
     ToolResultMessage,
     UserMessage,
-    _StreamToolCall,
     text_of,
 )
 from pykit_llm_anthropic.config import AnthropicConfig
@@ -53,14 +64,13 @@ class AnthropicProvider(ProviderBase):
             model=config.model,
             timeout=config.timeout,
         )
+        headers = {"anthropic-version": config.api_version, "content-type": "application/json"}
+        if config.api_key:
+            headers["x-api-key"] = config.api_key
         kwargs: dict[str, Any] = {
             "base_url": config.base_url,
             "timeout": config.timeout,
-            "headers": {
-                "x-api-key": config.api_key,
-                "anthropic-version": config.api_version,
-                "content-type": "application/json",
-            },
+            "headers": headers,
         }
         if transport is not None:
             kwargs["transport"] = transport
@@ -77,8 +87,8 @@ class AnthropicProvider(ProviderBase):
         with malformed_response("Anthropic"):
             return _parse_response(resp.json())
 
-    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
-        """Stream messages via SSE."""
+    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
+        """Stream canonical events via SSE."""
         self._touch()
         payload = _build_payload(request, self._config)
         payload["stream"] = True
@@ -88,8 +98,8 @@ class AnthropicProvider(ProviderBase):
                 if err is not None:
                     raise err
                 with malformed_response("Anthropic"):
-                    async for chunk in _iter_sse(resp):
-                        yield chunk
+                    async for event in _iter_sse(resp):
+                        yield event
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:
@@ -123,6 +133,20 @@ def _build_payload(request: CompletionRequest, config: AnthropicConfig) -> dict[
         payload["temperature"] = request.temperature
     if request.stop:
         payload["stop_sequences"] = request.stop
+    if request.tools:
+        payload["tools"] = [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema or {"type": "object"},
+            }
+            for tool in request.tools
+        ]
+        if choice := request.tool_choice:
+            if choice.mode == "specific":
+                payload["tool_choice"] = {"type": "tool", "name": choice.function}
+            else:
+                payload["tool_choice"] = {"type": "any" if choice.mode == "required" else choice.mode}
     if request.extra:
         payload.update(request.extra)
     return payload
@@ -229,59 +253,58 @@ def _classify_status(status_code: int) -> LLMError | None:
     return LLMError(f"HTTP {status_code}", status_code=status_code, code=LLMErrorCode.SERVER)
 
 
-async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamChunk]:
-    """Parse an SSE stream of Anthropic-style events."""
+async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamEvent]:
+    """Parse an SSE stream of Anthropic-style events into canonical events."""
+    calls = ToolCallAssembler()
+    finish_reason = FinishReason.STOP
+    input_tokens = 0
     async for line in resp.aiter_lines():
         line = line.strip()
-        if not line or line.startswith(":"):
-            continue
-        if line.startswith("event: "):
-            continue
         if not line.startswith("data: "):
             continue
-        payload = line[len("data: ") :]
         try:
-            data = json.loads(payload)
+            data = json.loads(line[len("data: ") :])
         except json.JSONDecodeError:
             continue
-        event_type = data.get("type", "")
-        if event_type == "content_block_start":
-            block = data.get("content_block", {})
-            if block.get("type") == "tool_use":
-                yield StreamChunk(
-                    tool_calls=[
-                        _StreamToolCall(
-                            index=data.get("index", 0),
-                            id=block.get("id", ""),
-                            name=block.get("name", ""),
-                            input_delta="",
+        index = data.get("index", 0)
+        match data.get("type", ""):
+            case "message_start":
+                message = data.get("message", {})
+                input_tokens = message.get("usage", {}).get("input_tokens", 0)
+                yield MessageStart(model=message.get("model", ""))
+            case "content_block_start":
+                block = data.get("content_block", {})
+                if block.get("type") == "tool_use":
+                    yield calls.start(index, block.get("id", ""), block.get("name", ""))
+            case "content_block_delta":
+                delta = data.get("delta", {})
+                if delta.get("type") == "text_delta":
+                    yield TextDelta(text=delta.get("text", ""))
+                elif delta.get("type") == "input_json_delta" and delta.get("partial_json"):
+                    yield calls.delta(index, delta["partial_json"])
+            case "content_block_stop":
+                if index in calls:
+                    yield calls.stop(index)
+            case "message_delta":
+                if reason := data.get("delta", {}).get("stop_reason"):
+                    finish_reason = _ANTHROPIC_STOP_MAP.get(reason, FinishReason.STOP)
+                if usage_data := data.get("usage"):
+                    yield UsageDelta(
+                        usage=Usage(
+                            input_tokens=usage_data.get("input_tokens", input_tokens),
+                            output_tokens=usage_data.get("output_tokens", 0),
                         )
-                    ]
+                    )
+            case "message_stop":
+                for stop in calls.stop_all():
+                    yield stop
+                yield MessageStop(finish_reason=finish_reason)
+                return
+            case "error":
+                kind = str(data.get("error", {}).get("type", "unknown"))
+                raise LLMError(
+                    f"Anthropic stream error: {kind}",
+                    code=LLMErrorCode.SERVER,
+                    retryable=kind in {"overloaded_error", "api_error"},
                 )
-        elif event_type == "content_block_delta":
-            delta = data.get("delta", {})
-            if delta.get("type") == "text_delta":
-                yield StreamChunk(content=delta.get("text", ""))
-            elif delta.get("type") == "input_json_delta":
-                yield StreamChunk(
-                    tool_calls=[
-                        _StreamToolCall(
-                            index=data.get("index", 0),
-                            input_delta=delta.get("partial_json", ""),
-                        )
-                    ]
-                )
-        elif event_type == "message_delta":
-            usage_data = data.get("usage", {})
-            usage = (
-                Usage(
-                    input_tokens=usage_data.get("input_tokens", 0),
-                    output_tokens=usage_data.get("output_tokens", 0),
-                )
-                if usage_data
-                else None
-            )
-            yield StreamChunk(usage=usage)
-        elif event_type == "message_stop":
-            yield StreamChunk(done=True)
-            return
+    raise truncated_stream("Anthropic")

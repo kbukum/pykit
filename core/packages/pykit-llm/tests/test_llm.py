@@ -14,8 +14,9 @@ from pykit_llm import (
     CompletionResponse,
     LLMConfig,
     LLMProvider,
-    StreamChunk,
+    MessageStop,
     TextBlock,
+    TextDelta,
     Usage,
     assistant,
     system,
@@ -137,12 +138,6 @@ class TestTypes:
         msg = AssistantMessage()
         r = CompletionResponse(message=msg)
         assert r.has_tool_calls() is False
-
-    def test_stream_chunk_defaults(self):
-        c = StreamChunk()
-        assert c.content == ""
-        assert c.done is False
-        assert c.usage is None
 
 
 # ---------------------------------------------------------------------------
@@ -345,14 +340,9 @@ class TestOpenAIStream:
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
             req = CompletionRequest(messages=[user("Hi")])
-            chunks: list[StreamChunk] = []
-            async for chunk in provider.stream(req):
-                chunks.append(chunk)
-            assert len(chunks) == 4  # 3 content + 1 done
-            assert chunks[0].content == "Hello"
-            assert chunks[1].content == " world"
-            assert chunks[2].content == "!"
-            assert chunks[3].done is True
+            events = [e async for e in provider.stream(req)]
+            assert [e.text for e in events if isinstance(e, TextDelta)] == ["Hello", " world", "!"]
+            assert isinstance(events[-1], MessageStop)
         finally:
             await provider.close()
 
@@ -364,9 +354,8 @@ class TestOpenAIStream:
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
             req = CompletionRequest(messages=[user("Hi")])
-            chunks = [c async for c in provider.stream(req)]
-            assert len(chunks) == 1
-            assert chunks[0].done is True
+            events = [e async for e in provider.stream(req)]
+            assert [type(e) for e in events] == [MessageStop]
         finally:
             await provider.close()
 

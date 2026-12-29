@@ -8,20 +8,29 @@ from typing import Any
 
 import httpx
 
-from pykit_ai import FinishReason, TextBlock, ToolUseBlock, Usage
+from pykit_ai import (
+    FinishReason,
+    MessageStart,
+    MessageStop,
+    StreamEvent,
+    TextBlock,
+    TextDelta,
+    ToolUseBlock,
+    Usage,
+    UsageDelta,
+)
 from pykit_llm.config import LLMConfig
 from pykit_llm.errors import LLMError, LLMErrorCode, classify_status, malformed_response
 from pykit_llm.provider import ProviderBase
+from pykit_llm.tool_stream import ToolCallAssembler, parse_tool_input, truncated_stream
 from pykit_llm.types import (
     AssistantMessage,
     CompletionRequest,
     CompletionResponse,
     Message,
-    StreamChunk,
     SystemMessage,
     ToolResultMessage,
     UserMessage,
-    _StreamToolCall,
     text_of,
 )
 from pykit_llm_openai.config import OpenAIConfig
@@ -59,13 +68,13 @@ class OpenAIProvider(ProviderBase):
             self._config = config
 
         base_url = self._config.base_url or _DEFAULT_BASE_URL
+        headers = {"content-type": "application/json"}
+        if self._config.api_key:
+            headers["authorization"] = f"Bearer {self._config.api_key}"
         kwargs: dict[str, Any] = {
             "base_url": base_url,
             "timeout": self._config.timeout,
-            "headers": {
-                "authorization": f"Bearer {self._config.api_key}",
-                "content-type": "application/json",
-            },
+            "headers": headers,
         }
         if transport is not None:
             kwargs["transport"] = transport
@@ -82,8 +91,8 @@ class OpenAIProvider(ProviderBase):
         with malformed_response("OpenAI"):
             return _parse_response(resp.json())
 
-    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
-        """Stream chat completion chunks via SSE."""
+    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
+        """Stream canonical events via SSE."""
         self._touch()
         payload = _build_payload(request, self._config, stream=True)
         try:
@@ -92,8 +101,8 @@ class OpenAIProvider(ProviderBase):
                 if err is not None:
                     raise err
                 with malformed_response("OpenAI"):
-                    async for chunk in _iter_sse(resp):
-                        yield chunk
+                    async for event in _iter_sse(resp):
+                        yield event
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:
@@ -117,6 +126,24 @@ def _build_payload(request: CompletionRequest, config: LLMConfig, *, stream: boo
         payload["max_tokens"] = request.max_tokens
     if request.stop:
         payload["stop"] = request.stop
+    if request.tools:
+        payload["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.input_schema or {"type": "object"},
+                },
+            }
+            for tool in request.tools
+        ]
+        if choice := request.tool_choice:
+            payload["tool_choice"] = (
+                {"type": "function", "function": {"name": choice.function}}
+                if choice.mode == "specific"
+                else choice.mode
+            )
     if request.extra:
         payload.update(request.extra)
     return payload
@@ -165,18 +192,12 @@ def _parse_response(data: dict[str, Any]) -> CompletionResponse:
     content = message_data.get("content") or ""
     tool_calls: list[ToolUseBlock] = []
     for tool_call in message_data.get("tool_calls", []):
-        raw_args = tool_call.get("function", {}).get("arguments", "{}")
-        try:
-            input_map = json.loads(raw_args) if raw_args else {}
-        except json.JSONDecodeError:
-            input_map = {"raw": raw_args}
-        if not isinstance(input_map, dict):
-            input_map = {"value": input_map}
+        function = tool_call.get("function", {})
         tool_calls.append(
             ToolUseBlock(
                 id=tool_call.get("id", ""),
-                name=tool_call.get("function", {}).get("name", ""),
-                input=input_map,
+                name=function.get("name", ""),
+                input=parse_tool_input(function.get("arguments", "{}")),
             )
         )
     message = AssistantMessage(
@@ -192,45 +213,50 @@ def _parse_response(data: dict[str, Any]) -> CompletionResponse:
     )
 
 
-async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamChunk]:
-    """Parse an SSE stream of OpenAI-style chunks."""
+async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamEvent]:
+    """Parse an SSE stream of OpenAI-style chunks into canonical events."""
+    calls = ToolCallAssembler()
+    started = False
+    finish_reason: FinishReason | None = None
     async for line in resp.aiter_lines():
         line = line.strip()
-        if not line or line.startswith(":"):
-            continue
         if not line.startswith("data: "):
             continue
         payload = line[len("data: ") :]
         if payload == "[DONE]":
-            yield StreamChunk(done=True)
+            for stop in calls.stop_all():
+                yield stop
+            yield MessageStop(finish_reason=finish_reason or FinishReason.STOP)
             return
         try:
             data = json.loads(payload)
         except json.JSONDecodeError:
             continue
-        delta = data.get("choices", [{}])[0].get("delta", {})
-        content = delta.get("content", "")
-        stream_tool_calls: list[_StreamToolCall] | None = None
-        tool_calls_data = delta.get("tool_calls")
-        if tool_calls_data:
-            stream_tool_calls = []
-            for tool_call in tool_calls_data:
-                function = tool_call.get("function", {})
-                stream_tool_calls.append(
-                    _StreamToolCall(
-                        index=tool_call.get("index", 0),
-                        id=tool_call.get("id", ""),
-                        name=function.get("name", ""),
-                        input_delta=function.get("arguments", ""),
-                    )
+        if not started:
+            started = True
+            yield MessageStart(model=data.get("model") or "")
+        for choice in (data.get("choices") or [])[:1]:
+            delta = choice.get("delta") or {}
+            if content := delta.get("content"):
+                yield TextDelta(text=content)
+            for tool_call in delta.get("tool_calls") or []:
+                index = tool_call.get("index", 0)
+                function = tool_call.get("function") or {}
+                if index not in calls:
+                    yield calls.start(index, tool_call.get("id") or "", function.get("name") or "")
+                if arguments := function.get("arguments"):
+                    yield calls.delta(index, arguments)
+            if reason := choice.get("finish_reason"):
+                finish_reason = _OPENAI_STOP_MAP.get(reason, FinishReason.STOP)
+                for stop in calls.stop_all():
+                    yield stop
+        if usage_data := data.get("usage"):
+            yield UsageDelta(
+                usage=Usage(
+                    input_tokens=usage_data.get("prompt_tokens", 0),
+                    output_tokens=usage_data.get("completion_tokens", 0),
                 )
-        usage_data = data.get("usage")
-        usage = (
-            Usage(
-                input_tokens=usage_data.get("prompt_tokens", 0),
-                output_tokens=usage_data.get("completion_tokens", 0),
             )
-            if usage_data
-            else None
-        )
-        yield StreamChunk(content=content, usage=usage, tool_calls=stream_tool_calls)
+    if finish_reason is None:
+        raise truncated_stream("OpenAI")
+    yield MessageStop(finish_reason=finish_reason)

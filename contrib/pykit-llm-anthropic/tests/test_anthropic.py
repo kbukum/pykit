@@ -6,12 +6,17 @@ import json
 
 import httpx
 import pytest
+from pykit_tool import Definition
 
 from pykit_ai import FinishReason, ToolUseBlock
 from pykit_llm import (
     CompletionRequest,
     LLMProvider,
-    StreamChunk,
+    MessageStop,
+    StreamEvent,
+    TextDelta,
+    ToolChoice,
+    ToolUseStop,
     system,
     user,
 )
@@ -23,24 +28,8 @@ def _mock_transport(handler):
     return httpx.MockTransport(handler)
 
 
-def _assemble_tool_calls(chunks: list[StreamChunk]) -> list[ToolUseBlock]:
-    states: dict[int, dict[str, str]] = {}
-    for chunk in chunks:
-        for tool_call in chunk.tool_calls or []:
-            state = states.setdefault(tool_call.index, {"id": "", "name": "", "input_json": ""})
-            if tool_call.id:
-                state["id"] = tool_call.id
-            if tool_call.name:
-                state["name"] = tool_call.name
-            state["input_json"] += tool_call.input_delta
-
-    tool_calls: list[ToolUseBlock] = []
-    for index in sorted(states):
-        state = states[index]
-        input_data = json.loads(state["input_json"] or "{}")
-        assert isinstance(input_data, dict)
-        tool_calls.append(ToolUseBlock(id=state["id"], name=state["name"], input=input_data))
-    return tool_calls
+def _assemble_tool_calls(events: list[StreamEvent]) -> list[ToolUseBlock]:
+    return [event.block for event in events if isinstance(event, ToolUseStop) and event.block]
 
 
 def _anthropic_response(
@@ -271,16 +260,23 @@ class TestAnthropicStream:
 
         provider = AnthropicProvider(config, transport=_mock_transport(handler))
         try:
-            chunks: list[StreamChunk] = []
-            async for chunk in provider.stream(CompletionRequest(messages=[user("Hi")])):
-                chunks.append(chunk)
-            content_chunks = [c for c in chunks if c.content]
-            done_chunks = [c for c in chunks if c.done]
-            assert len(content_chunks) == 3
-            assert content_chunks[0].content == "Hello"
-            assert content_chunks[1].content == " world"
-            assert content_chunks[2].content == "!"
-            assert len(done_chunks) == 1
+            events = [event async for event in provider.stream(CompletionRequest(messages=[user("Hi")]))]
+            assert [e.text for e in events if isinstance(e, TextDelta)] == ["Hello", " world", "!"]
+            assert sum(isinstance(e, MessageStop) for e in events) == 1
+        finally:
+            await provider.close()
+
+    async def test_stream_error_event_raises(self, config):
+        def handler(request: httpx.Request) -> httpx.Response:
+            sse = 'data: {"type": "error", "error": {"type": "overloaded_error"}}\n\n'
+            return httpx.Response(200, content=sse.encode())
+
+        provider = AnthropicProvider(config, transport=_mock_transport(handler))
+        try:
+            with pytest.raises(LLMError) as exc_info:
+                async for _ in provider.stream(CompletionRequest(messages=[user("Hi")])):
+                    pass
+            assert exc_info.value.retryable is True
         finally:
             await provider.close()
 
@@ -375,7 +371,7 @@ class TestAnthropicStream:
             assert _assemble_tool_calls(chunks) == [
                 ToolUseBlock(id="toolu_123", name="get_weather", input={"location": "NYC"})
             ]
-            assert sum(chunk.done for chunk in chunks) == 1
+            assert sum(isinstance(chunk, MessageStop) for chunk in chunks) == 1
         finally:
             await provider.close()
 
@@ -427,5 +423,51 @@ class TestAnthropicResponseToolCalls:
             assert tool_call.id == "toolu_123"
             assert tool_call.name == "get_weather"
             assert tool_call.input == {"city": "NYC"}
+        finally:
+            await provider.close()
+
+
+class TestAnthropicRequestShape:
+    @pytest.mark.parametrize(
+        ("choice", "expected"),
+        [
+            (None, None),
+            (ToolChoice.auto(), {"type": "auto"}),
+            (ToolChoice.required(), {"type": "any"}),
+            (ToolChoice.none(), {"type": "none"}),
+            (ToolChoice.specific("weather"), {"type": "tool", "name": "weather"}),
+        ],
+    )
+    async def test_sends_tools_and_choice(self, choice, expected):
+        seen: dict = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(json.loads(request.content))
+            return httpx.Response(200, json=_anthropic_response())
+
+        provider = AnthropicProvider(AnthropicConfig(api_key="k"), transport=_mock_transport(handler))
+        try:
+            await provider.complete(
+                CompletionRequest(
+                    messages=[user("Hi")],
+                    tools=[Definition(name="weather", description="Look up")],
+                    tool_choice=choice,
+                )
+            )
+        finally:
+            await provider.close()
+        assert seen["tools"] == [
+            {"name": "weather", "description": "Look up", "input_schema": {"type": "object"}}
+        ]
+        assert seen.get("tool_choice") == expected
+
+    async def test_empty_api_key_sends_no_key_header(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert "x-api-key" not in request.headers
+            return httpx.Response(200, json=_anthropic_response())
+
+        provider = AnthropicProvider(AnthropicConfig(), transport=_mock_transport(handler))
+        try:
+            await provider.complete(CompletionRequest(messages=[user("Hi")]))
         finally:
             await provider.close()

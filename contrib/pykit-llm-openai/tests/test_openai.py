@@ -6,6 +6,7 @@ import json
 
 import httpx
 import pytest
+from pykit_tool import Definition
 
 from pykit_ai import ToolUseBlock
 from pykit_embedding.provider import EmbeddingError, EmbeddingProvider
@@ -13,7 +14,11 @@ from pykit_llm import (
     CompletionRequest,
     LLMConfig,
     LLMProvider,
-    StreamChunk,
+    MessageStop,
+    StreamEvent,
+    TextDelta,
+    ToolChoice,
+    ToolUseStop,
     user,
 )
 from pykit_llm.errors import LLMError, LLMErrorCode
@@ -25,24 +30,8 @@ def _mock_transport(handler):
     return httpx.MockTransport(handler)
 
 
-def _assemble_tool_calls(chunks: list[StreamChunk]) -> list[ToolUseBlock]:
-    states: dict[int, dict[str, str]] = {}
-    for chunk in chunks:
-        for tool_call in chunk.tool_calls or []:
-            state = states.setdefault(tool_call.index, {"id": "", "name": "", "input_json": ""})
-            if tool_call.id:
-                state["id"] = tool_call.id
-            if tool_call.name:
-                state["name"] = tool_call.name
-            state["input_json"] += tool_call.input_delta
-
-    tool_calls: list[ToolUseBlock] = []
-    for index in sorted(states):
-        state = states[index]
-        input_data = json.loads(state["input_json"] or "{}")
-        assert isinstance(input_data, dict)
-        tool_calls.append(ToolUseBlock(id=state["id"], name=state["name"], input=input_data))
-    return tool_calls
+def _assemble_tool_calls(events: list[StreamEvent]) -> list[ToolUseBlock]:
+    return [event.block for event in events if isinstance(event, ToolUseStop) and event.block]
 
 
 def _openai_response(
@@ -213,12 +202,22 @@ class TestOpenAIStream:
 
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
-            chunks: list[StreamChunk] = []
-            async for chunk in provider.stream(CompletionRequest(messages=[user("Hi")])):
-                chunks.append(chunk)
-            assert len(chunks) == 4
-            assert chunks[0].content == "Hello"
-            assert chunks[3].done is True
+            events = [event async for event in provider.stream(CompletionRequest(messages=[user("Hi")]))]
+            assert [e.text for e in events if isinstance(e, TextDelta)] == ["Hello", " world", "!"]
+            assert isinstance(events[-1], MessageStop)
+        finally:
+            await provider.close()
+
+    async def test_stream_truncated_raises(self, config):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=_sse_lines("Hel", done=False).encode())
+
+        provider = OpenAIProvider(config, transport=_mock_transport(handler))
+        try:
+            with pytest.raises(LLMError) as exc_info:
+                async for _ in provider.stream(CompletionRequest(messages=[user("Hi")])):
+                    pass
+            assert exc_info.value.code == LLMErrorCode.STREAM
         finally:
             await provider.close()
 
@@ -306,7 +305,7 @@ class TestOpenAIStreamToolCalls:
             assert _assemble_tool_calls(chunks) == [
                 ToolUseBlock(id="call_abc", name="get_weather", input={"location": "NYC"})
             ]
-            assert sum(chunk.done for chunk in chunks) == 1
+            assert sum(isinstance(chunk, MessageStop) for chunk in chunks) == 1
         finally:
             await provider.close()
 
@@ -580,5 +579,59 @@ class TestOpenAIResponseToolCalls:
         try:
             resp = await provider.complete(CompletionRequest(messages=[user("ping")]))
             assert resp.message.tool_calls[0].input == {}
+        finally:
+            await provider.close()
+
+
+class TestOpenAIRequestShape:
+    async def _payload(self, request: CompletionRequest) -> dict:
+        seen: dict = {}
+
+        def handler(http_request: httpx.Request) -> httpx.Response:
+            seen.update(json.loads(http_request.content))
+            return httpx.Response(200, json=_openai_response())
+
+        provider = OpenAIProvider(LLMConfig(api_key="k", model="m"), transport=_mock_transport(handler))
+        try:
+            await provider.complete(request)
+        finally:
+            await provider.close()
+        return seen
+
+    async def test_sends_tools_and_choice(self):
+        schema = {"type": "object", "properties": {"city": {"type": "string"}}}
+        payload = await self._payload(
+            CompletionRequest(
+                messages=[user("Hi")],
+                tools=[Definition(name="weather", description="Look up", input_schema=schema)],
+                tool_choice=ToolChoice.specific("weather"),
+            )
+        )
+        assert payload["tools"] == [
+            {
+                "type": "function",
+                "function": {"name": "weather", "description": "Look up", "parameters": schema},
+            }
+        ]
+        assert payload["tool_choice"] == {"type": "function", "function": {"name": "weather"}}
+
+    async def test_omits_tools_when_none(self):
+        payload = await self._payload(CompletionRequest(messages=[user("Hi")]))
+        assert "tools" not in payload
+        assert "tool_choice" not in payload
+
+    async def test_tool_choice_without_tools_rejected(self):
+        with pytest.raises(LLMError) as exc_info:
+            await self._payload(CompletionRequest(messages=[user("Hi")], tool_choice=ToolChoice.required()))
+        assert exc_info.value.code == LLMErrorCode.INVALID_REQUEST
+
+    async def test_empty_api_key_sends_no_authorization(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert "authorization" not in request.headers
+            return httpx.Response(200, json=_openai_response())
+
+        provider = OpenAIProvider(LLMConfig(model="m"), transport=_mock_transport(handler))
+        try:
+            await provider.complete(CompletionRequest(messages=[user("Hi")]))
         finally:
             await provider.close()
