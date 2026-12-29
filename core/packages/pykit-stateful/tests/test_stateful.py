@@ -212,11 +212,12 @@ class TestTimeTrigger:
         await acc.push(1)
         assert flushed == []
 
-        await asyncio.sleep(0.06)
+        await asyncio.sleep(0.06)  # the idle timer flushes without another push
+        assert flushed == [[1]]
         await acc.push(2)
-        # Time trigger should fire after interval
-        assert len(flushed) == 1
-        assert flushed[0] == [1, 2]
+        assert flushed == [[1]]
+        await acc.aclose()
+        assert flushed == [[1], [2]]
 
     async def test_time_trigger_resets_after_flush(self):
         flushed: list[list[int]] = []

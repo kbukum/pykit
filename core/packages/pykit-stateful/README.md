@@ -21,7 +21,7 @@ async def on_flush(items: list[dict]) -> None:
     print(f"Flushing {len(items)} items")
 
 acc = Accumulator(
-    config=AccumulatorConfig(max_size=1000, flush_size=100),
+    config=AccumulatorConfig(max_size=1000),
     on_flush=on_flush,
     triggers=[SizeTrigger(threshold=50), TimeTrigger(interval=10.0)],
 )
@@ -39,8 +39,8 @@ value = await store.get("key")
 
 ## Core APIs
 
-- **`Accumulator[V]`** buffers items, flushes on demand or by trigger, and evicts in FIFO order when `max_size` is reached.
-- **`AccumulatorConfig`** configures `max_size`, `flush_size`, `ttl`, and `flush_interval`.
+- **`Accumulator[V]`** buffers items and flushes on demand, by trigger, on idle (`ttl` or `flush_interval`) and on close. A failed flush keeps the items; only FIFO eviction at `max_size` (counted in `dropped`) and `clear` discard them.
+- **`AccumulatorConfig`** configures `max_size`, `ttl`, and `flush_interval`.
 - **`SizeTrigger`**, **`ByteSizeTrigger`**, and **`TimeTrigger`** cover common flush strategies.
 - **`Store[V]`** defines the async key-value store contract.
 - **`MemoryStore[V]`** is the default in-memory store.

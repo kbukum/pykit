@@ -44,11 +44,11 @@ class TimeTrigger[V]:
     """Flush after a time interval (seconds) since last flush or creation."""
 
     def __init__(self, interval: float) -> None:
-        self._interval = interval
+        self.interval = interval
         self._last_flush: float = time.monotonic()
 
     def should_flush(self, items: list[V]) -> bool:
-        return (time.monotonic() - self._last_flush) >= self._interval
+        return (time.monotonic() - self._last_flush) >= self.interval
 
     def reset(self) -> None:
         self._last_flush = time.monotonic()

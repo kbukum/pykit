@@ -73,21 +73,41 @@ class _FakeClient:
         self.query_filter: object | None = None
         self.collection_info = collection_info
         self.created_collection: dict[str, object] | None = None
+        self.closed = False
 
-    def query_points(self, **kwargs: object) -> _FakeQueryResults:
+    async def query_points(self, **kwargs: object) -> _FakeQueryResults:
         self.query_filter = kwargs["query_filter"]
         return _FakeQueryResults(points=[])
 
-    def collection_exists(self, collection: str) -> bool:
+    async def collection_exists(self, collection: str) -> bool:
         return self.collection_info is not None
 
-    def create_collection(self, **kwargs: object) -> None:
+    async def create_collection(self, **kwargs: object) -> None:
         self.created_collection = dict(kwargs)
 
-    def get_collection(self, *, collection_name: str) -> object:
+    async def get_collection(self, *, collection_name: str) -> object:
         _ = collection_name
         assert self.collection_info is not None
         return self.collection_info
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_qdrant_uses_the_async_client_and_closes_it(monkeypatch: Any) -> None:
+    created: list[_FakeClient] = []
+
+    def factory(**_kwargs: object) -> _FakeClient:
+        created.append(_FakeClient())
+        return created[-1]
+
+    monkeypatch.setattr(qdrant, "AsyncQdrantClient", factory, raising=False)
+
+    async with qdrant.QdrantVectorStore() as store:
+        await store.ensure_collection("docs", 3)
+
+    assert created[0].created_collection is not None
+    assert created[0].closed
 
 
 async def test_qdrant_search_translates_none_filter_to_null_check(monkeypatch: Any) -> None:

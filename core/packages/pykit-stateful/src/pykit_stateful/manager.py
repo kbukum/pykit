@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 
 from pykit_stateful.accumulator import Accumulator
+
+logger = logging.getLogger(__name__)
 
 
 class Manager[K, V]:
@@ -58,8 +61,16 @@ class Manager[K, V]:
 
     async def push(self, key: K, item: V) -> None:
         """Append *item* to the accumulator for *key*."""
-        accumulator = await self.get_or_create(key)
-        await accumulator.push(item)
+        while True:
+            accumulator = await self.get_or_create(key)
+            try:
+                await accumulator.push(item)
+            except RuntimeError:
+                # Cleanup may close an accumulator between lookup and push.
+                if not accumulator.closed or await self.get(key) is accumulator:
+                    raise
+            else:
+                return
 
     async def flush(self, key: K) -> None:
         """Flush the accumulator for *key* if it exists."""
@@ -68,11 +79,14 @@ class Manager[K, V]:
             await accumulator.flush()
 
     async def delete(self, key: K) -> bool:
-        """Delete the accumulator for *key*."""
-        async with self._lock:
-            accumulator = self._accumulators.pop(key, None)
+        """Flush and delete the accumulator for *key*; a failed flush keeps it."""
+        accumulator = await self.get(key)
         if accumulator is None:
             return False
+        await accumulator.flush()
+        async with self._lock:
+            if self._accumulators.get(key) is accumulator:
+                del self._accumulators[key]
         await accumulator.aclose()
         return True
 
@@ -82,22 +96,37 @@ class Manager[K, V]:
             return list(self._accumulators.keys())
 
     async def cleanup(self) -> int:
-        """Remove expired accumulators and return the number removed."""
-        expired: list[tuple[K, Accumulator[V]]] = []
+        """Flush and remove expired accumulators and return the number removed.
+
+        Accumulators whose flush fails are kept and retried on the next cleanup.
+        """
         async with self._lock:
-            for key, accumulator in self._accumulators.items():
-                async with accumulator._lock:
-                    if accumulator._is_expired_locked():
-                        expired.append((key, accumulator))
-            for key, accumulator in expired:
-                if self._accumulators.get(key) is accumulator:
-                    self._accumulators.pop(key)
-        for _, accumulator in expired:
+            expired = [(k, a) for k, a in self._accumulators.items() if a.is_expired()]
+        removed = 0
+        for key, accumulator in expired:
+            try:
+                await accumulator.flush()
+            except Exception:
+                logger.exception("Flush of expired accumulator %r failed; keeping it", key)
+                continue
+            async with self._lock:
+                if (
+                    self._accumulators.get(key) is not accumulator
+                    or not accumulator.is_expired()
+                    or accumulator.count
+                ):
+                    continue
+                del self._accumulators[key]
             await accumulator.aclose()
-        return len(expired)
+            removed += 1
+        return removed
 
     async def aclose(self) -> None:
-        """Stop cleanup and close all managed accumulators."""
+        """Stop cleanup and flush and close all managed accumulators.
+
+        Raises:
+            ExceptionGroup: If any final flush fails; every accumulator is still attempted.
+        """
         if self._closed:
             return
         self._closed = True
@@ -109,8 +138,14 @@ class Manager[K, V]:
         async with self._lock:
             accumulators = list(self._accumulators.values())
             self._accumulators.clear()
+        errors: list[Exception] = []
         for accumulator in accumulators:
-            await accumulator.aclose()
+            try:
+                await accumulator.aclose()
+            except Exception as exc:
+                errors.append(exc)
+        if errors:
+            raise ExceptionGroup("flush on close failed", errors)
 
     async def close(self) -> None:
         """Alias for :meth:`aclose`. Prefer ``async with`` for ownership."""
@@ -126,4 +161,7 @@ class Manager[K, V]:
     async def _cleanup_loop(self) -> None:
         while True:
             await asyncio.sleep(self._cleanup_interval)
-            await self.cleanup()
+            try:
+                await self.cleanup()
+            except Exception:
+                logger.exception("Accumulator cleanup failed")

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from pykit_vectorstore.registry import VectorStoreRegistry
 
 try:
-    from qdrant_client import QdrantClient
+    from qdrant_client import AsyncQdrantClient
     from qdrant_client.models import (
         Distance,
         FieldCondition,
@@ -49,7 +49,8 @@ class QdrantConfig:
 class QdrantVectorStore:
     """Qdrant-backed vector store.
 
-    Requires ``qdrant-client``, a dependency of ``pykit-vectorstore-qdrant``.
+    Requires ``qdrant-client``, a dependency of ``pykit-vectorstore-qdrant``. Close it
+    with ``close`` or ``async with`` to release its connections.
     """
 
     def __init__(self, config: QdrantConfig | None = None) -> None:
@@ -63,7 +64,17 @@ class QdrantVectorStore:
         kwargs: dict[str, Any] = {"url": cfg.url}
         if cfg.api_key:
             kwargs["api_key"] = cfg.api_key
-        self._client = QdrantClient(**kwargs)
+        self._client = AsyncQdrantClient(**kwargs)
+
+    async def __aenter__(self) -> QdrantVectorStore:
+        return self
+
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
+        await self.close()
+
+    async def close(self) -> None:
+        """Close the Qdrant connections."""
+        await self._client.close()
 
     async def ensure_collection(
         self, collection: str, dimensions: int, metric: VectorMetric | None = None
@@ -71,15 +82,15 @@ class QdrantVectorStore:
         """Ensure a Qdrant collection exists."""
         selected_metric = metric or self._metric
         try:
-            if not self._client.collection_exists(collection):
-                self._client.create_collection(
+            if not await self._client.collection_exists(collection):
+                await self._client.create_collection(
                     collection_name=collection,
                     vectors_config=VectorParams(
                         size=dimensions, distance=_to_qdrant_distance(selected_metric)
                     ),
                 )
                 return
-            collection_info = self._client.get_collection(collection_name=collection)
+            collection_info = await self._client.get_collection(collection_name=collection)
             _validate_collection_config(collection_info, dimensions, selected_metric)
         except VectorStoreError:
             raise
@@ -97,7 +108,7 @@ class QdrantVectorStore:
     ) -> None:
         """Upsert a vector point into Qdrant."""
         try:
-            self._client.upsert(
+            await self._client.upsert(
                 collection_name=collection,
                 points=[
                     PointStruct(
@@ -127,7 +138,7 @@ class QdrantVectorStore:
             query_filter = Filter(must=conditions)
 
         try:
-            results = self._client.query_points(
+            results = await self._client.query_points(
                 collection_name=collection,
                 query=vector,
                 limit=limit,
@@ -149,7 +160,7 @@ class QdrantVectorStore:
     async def delete(self, collection: str, id: str) -> None:
         """Delete a point from Qdrant by ID."""
         try:
-            self._client.delete(
+            await self._client.delete(
                 collection_name=collection,
                 points_selector=[id],
                 wait=True,
