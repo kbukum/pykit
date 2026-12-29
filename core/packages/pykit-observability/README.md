@@ -39,8 +39,7 @@ async with ctx():
 ## Key Components
 
 - **ServiceHealth** — Thread-safe aggregate health monitor tracking multiple components
-- **ComponentHealth** — Immutable snapshot of a single component's health state
-- **HealthStatus** — Enum: `HEALTHY`, `DEGRADED`, `UNHEALTHY`
+- **HealthStatus** — Re-exported from `pykit-component`; `ServiceHealth` snapshots are `pykit_component.Health`
 - **OperationContext** — Ties request metadata, OpenTelemetry spans, and timing for an operation
 - **OperationMetrics** — Pre-built counter and histogram instruments for request tracking
 - **TracerConfig / MeterConfig** — Configuration dataclasses for OpenTelemetry setup

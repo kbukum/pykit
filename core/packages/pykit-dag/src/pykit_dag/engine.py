@@ -52,26 +52,21 @@ class Engine:
 
         levels = graph.topological_sort()
         nodes = graph.nodes
+        predecessors = {name: graph.predecessors(name) for name in nodes}
         semaphore = asyncio.Semaphore(self._config.max_concurrency)
         failed_nodes: set[str] = set()
         skipped_nodes: set[str] = set()
 
+        run = self._execute_levels(
+            levels, nodes, predecessors, inputs, result, semaphore, failed_nodes, skipped_nodes
+        )
         try:
-            if self._config.timeout is not None:
-                await asyncio.wait_for(
-                    self._execute_levels(
-                        levels, nodes, inputs, result, semaphore, failed_nodes, skipped_nodes
-                    ),
-                    timeout=self._config.timeout,
-                )
-            else:
-                await self._execute_levels(
-                    levels, nodes, inputs, result, semaphore, failed_nodes, skipped_nodes
-                )
+            await asyncio.wait_for(run, timeout=self._config.timeout)
         except TimeoutError:
-            # Mark remaining pending nodes as failed with timeout
+            # Nodes that never finished (running or not yet started) fail with a timeout.
             for name in nodes:
-                if name not in result.states or result.states[name].status == NodeStatus.PENDING:
+                state = result.states.get(name)
+                if state is None or state.status in (NodeStatus.PENDING, NodeStatus.RUNNING):
                     result.states[name] = NodeState(
                         status=NodeStatus.FAILED,
                         error=TimeoutError("execution timed out"),
@@ -88,6 +83,7 @@ class Engine:
         self,
         levels: list[list[str]],
         nodes: dict[str, Any],
+        predecessors: dict[str, set[str]],
         inputs: dict[str, Any],
         result: ExecutionResult,
         semaphore: asyncio.Semaphore,
@@ -108,13 +104,12 @@ class Engine:
                 if name in skipped_nodes:
                     continue
                 # Check if any dependency failed/skipped
-                node = nodes[name]
-                should_skip = self._should_skip(node, failed_nodes, skipped_nodes)
+                should_skip = self._should_skip(predecessors[name], failed_nodes, skipped_nodes)
                 if should_skip:
                     result.states[name] = NodeState(status=NodeStatus.SKIPPED)
                     skipped_nodes.add(name)
                     continue
-                tasks.append(self._run_node(name, node, inputs, result, semaphore))
+                tasks.append(self._run_node(name, nodes[name], predecessors[name], inputs, result, semaphore))
 
             if tasks:
                 await asyncio.gather(*tasks, return_exceptions=True)
@@ -127,18 +122,17 @@ class Engine:
                     if self._config.failure_policy == FailurePolicy.FAIL_FAST:
                         abort = True
 
-    def _should_skip(self, node: Any, failed_nodes: set[str], skipped_nodes: set[str]) -> bool:
+    def _should_skip(self, predecessors: set[str], failed_nodes: set[str], skipped_nodes: set[str]) -> bool:
         """Determine if a node should be skipped based on failure policy."""
         if self._config.failure_policy == FailurePolicy.SKIP_DEPENDENTS:
-            for dep in node.dependencies:
-                if dep in failed_nodes or dep in skipped_nodes:
-                    return True
+            return not predecessors.isdisjoint(failed_nodes | skipped_nodes)
         return False
 
     async def _run_node(
         self,
         name: str,
         node: Any,
+        predecessors: set[str],
         inputs: dict[str, Any],
         result: ExecutionResult,
         semaphore: asyncio.Semaphore,
@@ -148,9 +142,9 @@ class Engine:
             result.states[name] = state
             start = time.monotonic()
             try:
-                # Gather inputs from dependencies
+                # Gather inputs from predecessors
                 node_inputs = dict(inputs)
-                for dep in node.dependencies:
+                for dep in sorted(predecessors):
                     dep_state = result.states.get(dep)
                     if dep_state and dep_state.status == NodeStatus.COMPLETED:
                         node_inputs[dep] = dep_state.result

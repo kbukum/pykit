@@ -13,17 +13,17 @@ from pykit_workload import (
     DeployRequest,
     ListFilter,
     LogOptions,
+    ManagerRegistry,
     PortMapping,
     ResourceConfig,
     WorkloadConfig,
-    create_manager,
-    register_factory,
 )
 
-register_factory("docker", docker_manager_factory)
+registry = ManagerRegistry()
+registry.register("docker", docker_manager_factory)
 
 config = WorkloadConfig(provider="docker", enabled=True)
-manager = create_manager(config, provider_cfg=my_docker_config)
+manager = registry.create(config, provider_cfg=my_docker_config)
 
 result = await manager.deploy(
     DeployRequest(
@@ -60,7 +60,7 @@ format_cpu(500000000)
 
 - **`Manager`** defines workload lifecycle methods such as `deploy`, `stop`, `remove`, `restart`, `status`, `wait`, `logs`, `list`, and `health_check`.
 - **`ExecProvider`** and **`StatsProvider`** add optional execution and metrics capabilities.
-- **`WorkloadConfig`**, **`register_factory()`**, and **`create_manager()`** provide config-driven backend selection.
+- **`WorkloadConfig`** and **`ManagerRegistry`** provide config-driven backend selection.
 - **`DeployRequest`**, **`DeployResult`**, **`WorkloadInfo`**, and **`WorkloadStatusInfo`** model deployment and runtime state.
 - **`ResourceConfig`**, **`NetworkConfig`**, **`PortMapping`**, and **`VolumeMount`** model resource and networking inputs.
 - **`parse_memory()`**, **`parse_cpu()`**, **`format_memory()`**, and **`format_cpu()`** convert Kubernetes-style resource values.

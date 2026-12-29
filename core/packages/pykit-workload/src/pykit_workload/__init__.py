@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pykit_workload.config import WorkloadConfig, create_manager, register_factory
+from pykit_workload.config import ManagerRegistry, WorkloadConfig
 from pykit_workload.manager import ExecProvider, Manager, StatsProvider
 from pykit_workload.models import (
     DeployRequest,
@@ -32,6 +32,7 @@ __all__ = [
     "ListFilter",
     "LogOptions",
     "Manager",
+    "ManagerRegistry",
     "NetworkConfig",
     "PortMapping",
     "ProviderType",
@@ -45,10 +46,8 @@ __all__ = [
     "WorkloadStats",
     "WorkloadStatus",
     "WorkloadStatusInfo",
-    "create_manager",
     "format_cpu",
     "format_memory",
     "parse_cpu",
     "parse_memory",
-    "register_factory",
 ]

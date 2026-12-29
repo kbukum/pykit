@@ -14,6 +14,7 @@ from pykit_workload import (
     ListFilter,
     LogOptions,
     Manager,
+    ManagerRegistry,
     NetworkConfig,
     PortMapping,
     ProviderType,
@@ -27,14 +28,11 @@ from pykit_workload import (
     WorkloadStats,
     WorkloadStatus,
     WorkloadStatusInfo,
-    create_manager,
     format_cpu,
     format_memory,
     parse_cpu,
     parse_memory,
-    register_factory,
 )
-from pykit_workload.config import _factories
 
 # ---------------------------------------------------------------------------
 # Model tests
@@ -183,27 +181,23 @@ class TestWorkloadConfig:
 
 
 class TestFactory:
-    def setup_method(self) -> None:
-        _factories.clear()
-
-    def test_register_and_create(self) -> None:
+    def test_register_and_create_are_scoped_to_one_registry(self) -> None:
         class FakeManager:
             pass
 
         def factory(cfg: WorkloadConfig, provider_cfg: object = None) -> FakeManager:
             return FakeManager()
 
-        register_factory("docker", factory)
-        mgr = create_manager(WorkloadConfig(provider="docker"))
-        assert isinstance(mgr, FakeManager)
+        registry = ManagerRegistry()
+        registry.register("docker", factory)
 
-    def test_create_unknown_provider(self) -> None:
+        assert isinstance(registry.create(WorkloadConfig(provider="docker")), FakeManager)
         with pytest.raises(ValueError, match="unsupported provider"):
-            create_manager(WorkloadConfig(provider="unknown"))
+            ManagerRegistry().create(WorkloadConfig(provider="docker"))
 
     def test_create_validates_config(self) -> None:
         with pytest.raises(ValueError, match="provider is required"):
-            create_manager(WorkloadConfig(provider=""))
+            ManagerRegistry().create(WorkloadConfig(provider=""))
 
 
 # ---------------------------------------------------------------------------

@@ -15,7 +15,6 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from pykit_observability import (
-    ComponentHealth,
     HealthStatus,
     MeterConfig,
     OperationContext,
@@ -174,31 +173,6 @@ class TestServiceHealthConcurrency:
 
         assert not errors, f"Errors during concurrent access: {errors}"
         assert len(sh.status()) == 20
-
-
-# ── ComponentHealth dataclass ────────────────────────────────────────────────
-
-
-class TestComponentHealth:
-    def test_construction(self) -> None:
-        ch = ComponentHealth(name="db", status=HealthStatus.HEALTHY)
-        assert ch.name == "db"
-        assert ch.status == HealthStatus.HEALTHY
-        assert ch.message == ""
-
-    def test_with_message(self) -> None:
-        ch = ComponentHealth(name="cache", status=HealthStatus.DEGRADED, message="slow")
-        assert ch.message == "slow"
-
-    def test_frozen_immutability(self) -> None:
-        ch = ComponentHealth(name="db", status=HealthStatus.HEALTHY)
-        with pytest.raises(AttributeError):
-            ch.name = "other"  # type: ignore[misc]
-
-    def test_frozen_status_immutability(self) -> None:
-        ch = ComponentHealth(name="db", status=HealthStatus.HEALTHY)
-        with pytest.raises(AttributeError):
-            ch.status = HealthStatus.UNHEALTHY  # type: ignore[misc]
 
 
 # ── HealthStatus enum ────────────────────────────────────────────────────────

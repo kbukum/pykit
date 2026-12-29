@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pykit_component import HealthStatus
 from pykit_observability.config import MeterConfig, TracerConfig
 from pykit_observability.context import OperationContext
 from pykit_observability.exporters import (
@@ -11,7 +12,7 @@ from pykit_observability.exporters import (
     setup_otlp_metrics,
     setup_otlp_tracing,
 )
-from pykit_observability.health import ComponentHealth, HealthStatus, ServiceHealth
+from pykit_observability.health import ServiceHealth
 from pykit_observability.metrics import OperationMetrics, get_meter, reset_metrics, setup_metrics
 from pykit_observability.prometheus import (
     CounterMetric,
@@ -33,7 +34,6 @@ from pykit_observability.span import Span, SpanKind, start_span
 from pykit_observability.tracing import get_tracer, reset_tracing, setup_tracing, trace_operation
 
 __all__ = [
-    "ComponentHealth",
     "CounterMetric",
     "HistogramMetric",
     "HealthStatus",
