@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import AsyncIterator
 from typing import Protocol, TypeVar, runtime_checkable
 
 In = TypeVar("In", contravariant=True)
@@ -25,12 +26,12 @@ class Provider(Protocol):
         """Check if the provider is ready to handle requests."""
 
 
-class BoxIterator[T]:
-    """Async iterator providing pull-based sequential access to values."""
+class BoxIterator[T](AsyncIterator[T]):
+    """Pull-based async iterator that owns resources released by ``close``."""
 
     @abstractmethod
-    async def next(self) -> T | None:
-        """Return the next value, or ``None`` when exhausted."""
+    async def next(self) -> T:
+        """Return the next value; raise ``StopAsyncIteration`` when exhausted."""
 
     async def close(self) -> None:
         """Release any resources held by the iterator."""
@@ -39,10 +40,7 @@ class BoxIterator[T]:
         return self
 
     async def __anext__(self) -> T:
-        val = await self.next()
-        if val is None:
-            raise StopAsyncIteration
-        return val
+        return await self.next()
 
 
 @runtime_checkable

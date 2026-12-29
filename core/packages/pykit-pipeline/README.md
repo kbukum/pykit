@@ -42,7 +42,7 @@ total = await collect(reduce(Pipeline.from_list([1, 2, 3]), 0, lambda acc, x: ac
 | fan_out | `Pipeline.fan_out(*fns)` | Applies multiple sync/async functions per item. |
 | parallel | `Pipeline.parallel(concurrency, fn)` | Concurrent unordered map. |
 | merge | `Pipeline.merge(*others)` | Concurrent unordered merge. |
-| partition | `Pipeline.partition(predicate)` | Splits into matching and non-matching pipelines. |
+| partition | `Pipeline.partition(predicate, max_buffered=10_000)` | Splits one pass of the source into matching and non-matching pipelines; fails if the unread side backs up past the limit. |
 | throttle | `Pipeline.throttle(interval)` | Drops values faster than interval. |
 | debounce | `Pipeline.debounce(interval)` | Emits latest value after quiet period. |
 | distinct | `Pipeline.distinct()` | Emits first occurrence of each value. |
@@ -53,7 +53,7 @@ total = await collect(reduce(Pipeline.from_list([1, 2, 3]), 0, lambda acc, x: ac
 ## Key Components
 
 - **Pipeline[T]** — Lazy, pull-based async data pipeline with chainable operators (`map`, `filter`, `tap`, `flat_map`)
-- **PipelineIterator[T]** — Abstract async iterator base for pull-based sequential access
+- **Iterators** — Sources implement `pykit_provider.BoxIterator`: `next()` returns a value or raises `StopAsyncIteration`, so `None` is an ordinary value
 - **collect()** — Terminal: pulls all values into a list
 - **drain()** — Terminal: pulls all values and sends each to a sync or async sink function
 - **for_each()** — Terminal: calls a function for each value
@@ -62,7 +62,7 @@ total = await collect(reduce(Pipeline.from_list([1, 2, 3]), 0, lambda acc, x: ac
 
 ## Dependencies
 
-None — zero external dependencies.
+- `pykit-provider`
 
 ## See Also
 

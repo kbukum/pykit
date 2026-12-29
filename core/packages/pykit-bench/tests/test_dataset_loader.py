@@ -129,12 +129,7 @@ class TestPipeline:
     async def test_pipeline_iterates_all(self, loader: GenericDatasetLoader[str]):
         p = loader.pipeline()
         it = p.iter()
-        results = []
-        while True:
-            val = await it.next()
-            if val is None:
-                break
-            results.append(val)
+        results = [val async for val in it]
         assert len(results) == 2
 
 
@@ -144,14 +139,9 @@ class TestPipeline:
 
 
 class TestDatasetIterator:
-    async def test_iterator_returns_all_then_none(self, loader: GenericDatasetLoader[str]):
+    async def test_iterator_returns_all_then_stops(self, loader: GenericDatasetLoader[str]):
         it = _DatasetIterator(loader)
-        results = []
-        while True:
-            val = await it.next()
-            if val is None:
-                break
-            results.append(val)
+        results = [val async for val in it]
         assert len(results) == 2
 
     async def test_iterator_lazy_loading(self, loader: GenericDatasetLoader[str]):

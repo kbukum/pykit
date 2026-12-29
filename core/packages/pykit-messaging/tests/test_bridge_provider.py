@@ -121,8 +121,8 @@ class TestConsumerStream:
         await it.close()
         # Give the background task a moment to finish
         await asyncio.sleep(0.05)
-        result = await it.next()
-        assert result is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
 
     async def test_consumer_failure_is_raised_not_reported_as_eof(self) -> None:
         class _Failing:

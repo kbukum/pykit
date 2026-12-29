@@ -32,11 +32,11 @@ class ErrorBoxIterator(BoxIterator[int]):
         self._error_at = error_at
         self._error = error
 
-    async def next(self) -> int | None:
+    async def next(self) -> int:
         if self._index == self._error_at:
             raise self._error
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._index]
         self._index += 1
         return val
@@ -48,9 +48,11 @@ class SingleItemIterator(BoxIterator[str]):
     def __init__(self, item: str) -> None:
         self._item: str | None = item
 
-    async def next(self) -> str | None:
+    async def next(self) -> str:
         val = self._item
         self._item = None
+        if val is None:
+            raise StopAsyncIteration
         return val
 
 
@@ -61,9 +63,9 @@ class CountingIterator(BoxIterator[int]):
         self._limit = limit
         self._current = 0
 
-    async def next(self) -> int | None:
+    async def next(self) -> int:
         if self._current >= self._limit:
-            return None
+            raise StopAsyncIteration
         val = self._current
         self._current += 1
         return val
@@ -78,11 +80,11 @@ class CloseTrackingIterator(BoxIterator[str]):
         self.close_count = 0
         self._closed = False
 
-    async def next(self) -> str | None:
+    async def next(self) -> str:
         if self._closed:
-            return None
+            raise StopAsyncIteration
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._index]
         self._index += 1
         return val
@@ -148,9 +150,9 @@ class AsyncSlowIterator(BoxIterator[int]):
         self._index = 0
         self._delay = delay
 
-    async def next(self) -> int | None:
+    async def next(self) -> int:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         await asyncio.sleep(self._delay)
         val = self._items[self._index]
         self._index += 1
@@ -175,9 +177,9 @@ class ComplexTypeIterator(BoxIterator[dict[str, list[int]]]):
         self._items = items
         self._index = 0
 
-    async def next(self) -> dict[str, list[int]] | None:
+    async def next(self) -> dict[str, list[int]]:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._index]
         self._index += 1
         return val
@@ -190,9 +192,9 @@ class TupleIterator(BoxIterator[tuple[int, str]]):
         self._items = items
         self._index = 0
 
-    async def next(self) -> tuple[int, str] | None:
+    async def next(self) -> tuple[int, str]:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._index]
         self._index += 1
         return val
@@ -293,7 +295,8 @@ class TestEdgeCases:
         it = CloseTrackingIterator(["a", "b"])
         assert await it.next() == "a"
         await it.close()
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
 
     async def test_duplex_stream_close_idempotent(self) -> None:
         stream = StatefulDuplexStream()
@@ -358,15 +361,11 @@ class TestAsyncPatterns:
 
         async def consume_a() -> None:
             for _ in range(5):
-                val = await it.next()
-                if val is not None:
-                    results_a.append(val)
+                results_a.append(await it.next())
 
         async def consume_b() -> None:
             for _ in range(5):
-                val = await it.next()
-                if val is not None:
-                    results_b.append(val)
+                results_b.append(await it.next())
 
         await asyncio.gather(consume_a(), consume_b())
         combined = sorted(results_a + results_b)
@@ -531,9 +530,9 @@ class TestTypeSystem:
                 self._items = items
                 self._idx = 0
 
-            async def next(self) -> list[int] | None:
+            async def next(self) -> list[int]:
                 if self._idx >= len(self._items):
-                    return None
+                    raise StopAsyncIteration
                 val = self._items[self._idx]
                 self._idx += 1
                 return val
@@ -703,9 +702,9 @@ class TestComposition:
                         self._words = words
                         self._idx = 0
 
-                    async def next(self) -> str | None:
+                    async def next(self) -> str:
                         if self._idx >= len(self._words):
-                            return None
+                            raise StopAsyncIteration
                         val = self._words[self._idx]
                         self._idx += 1
                         return val

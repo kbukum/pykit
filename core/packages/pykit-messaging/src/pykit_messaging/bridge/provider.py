@@ -66,7 +66,7 @@ class _Failure:
 class _ConsumerBoxIterator(BoxIterator[Message]):
     """Async iterator that pulls messages from a consumer via a bounded queue.
 
-    A full queue blocks the consumer's handler. ``next`` returns ``None`` only when
+    A full queue blocks the consumer's handler. Iteration ends only when
     consumption ends cleanly and re-raises the consumer's failure otherwise.
     """
 
@@ -91,8 +91,8 @@ class _ConsumerBoxIterator(BoxIterator[Message]):
         else:
             await self._queue.put(None)
 
-    async def next(self) -> Message | None:
-        """Return the next message, or ``None`` when exhausted."""
+    async def next(self) -> Message:
+        """Return the next message; raise ``StopAsyncIteration`` when exhausted."""
         if not self._ended:
             item = await self._queue.get()
             if isinstance(item, Message):
@@ -101,7 +101,7 @@ class _ConsumerBoxIterator(BoxIterator[Message]):
             self._terminal = item
         if self._terminal is not None:
             raise self._terminal.error
-        return None
+        raise StopAsyncIteration
 
     async def close(self) -> None:
         """Stop consuming and release resources."""

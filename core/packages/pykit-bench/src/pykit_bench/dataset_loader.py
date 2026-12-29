@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, TypeVar
 
 from pykit_bench.dataset import DatasetManifest, Sample
 from pykit_bench.types import BenchSample
-from pykit_pipeline import Pipeline, PipelineIterator
+from pykit_pipeline import Pipeline
+from pykit_provider import BoxIterator
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -84,7 +85,7 @@ class GenericDatasetLoader[L]:
         return loader
 
 
-class _DatasetIterator[L](PipelineIterator[BenchSample[L]]):
+class _DatasetIterator[L](BoxIterator[BenchSample[L]]):
     """Lazy iterator over dataset samples."""
 
     def __init__(self, loader: GenericDatasetLoader[L]) -> None:
@@ -92,11 +93,11 @@ class _DatasetIterator[L](PipelineIterator[BenchSample[L]]):
         self._samples: list[BenchSample[L]] | None = None
         self._index = 0
 
-    async def next(self) -> BenchSample[L] | None:
+    async def next(self) -> BenchSample[L]:
         if self._samples is None:
             self._samples = self._loader.all()
         if self._index >= len(self._samples):
-            return None
+            raise StopAsyncIteration
         sample = self._samples[self._index]
         self._index += 1
         return sample

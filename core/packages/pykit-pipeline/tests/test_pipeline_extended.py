@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from pykit_pipeline import Pipeline, PipelineIterator, collect, concat, drain, for_each, reduce
+from pykit_pipeline import Pipeline, collect, concat, drain, for_each, reduce
+from pykit_provider import BoxIterator as PipelineIterator
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -27,7 +28,7 @@ class TrackingIterator(PipelineIterator[int]):
     async def next(self) -> int | None:
         self.next_count += 1
         if self._idx >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._idx]
         self._idx += 1
         return val
@@ -64,7 +65,7 @@ class SlowCloseIterator(PipelineIterator[int]):
 
     async def next(self) -> int | None:
         if self._idx >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._idx]
         self._idx += 1
         return val
@@ -84,7 +85,7 @@ class SubIter(PipelineIterator[int]):
 
     async def next(self) -> int | None:
         if self._idx >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._idx]
         self._idx += 1
         return val
@@ -124,11 +125,9 @@ class TestMapErrorHandling:
         assert tracker.closed
 
     async def test_map_with_none_return(self) -> None:
-        """map returning None causes pipeline to stop (None = end sentinel)."""
+        """None produced by map is a value, not the end of the stream."""
         p = Pipeline.from_list([1, 2, 3]).map(lambda x: None if x == 2 else x)
-        result = await collect(p)
-        # Pipeline stops when it sees None from map
-        assert result == [1]
+        assert await collect(p) == [1, None, 3]
 
     @pytest.mark.parametrize(
         "fn,exc_type",
@@ -567,8 +566,10 @@ class TestPipelineIteratorProtocol:
     async def test_next_after_exhaustion_stays_none(self) -> None:
         it = TrackingIterator([1])
         assert await it.next() == 1
-        assert await it.next() is None
-        assert await it.next() is None  # stays exhausted
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
+        with pytest.raises(StopAsyncIteration):  # stays exhausted
+            await it.next()
 
 
 # ===========================================================================
@@ -765,15 +766,13 @@ class TestReduceExtended:
         assert result == [5]
 
     async def test_reduce_pipeline_yields_one_value(self) -> None:
-        """Reduce iterator yields exactly one value then None."""
+        """Reduce iterator yields exactly one value then stops."""
         p = reduce(Pipeline.from_list([1, 2]), 0, lambda a, x: a + x)
         it = p.iter()
-        v1 = await it.next()
-        v2 = await it.next()
-        v3 = await it.next()
-        assert v1 == 3
-        assert v2 is None
-        assert v3 is None
+        assert await it.next() == 3
+        for _ in range(2):
+            with pytest.raises(StopAsyncIteration):
+                await it.next()
         await it.close()
 
 
@@ -839,12 +838,7 @@ class TestPartialConsumption:
 
     async def test_iter_manual_full_read(self) -> None:
         it = Pipeline.from_list([1, 2]).iter()
-        vals: list[int] = []
-        while True:
-            v = await it.next()
-            if v is None:
-                break
-            vals.append(v)
+        vals = [v async for v in it]
         await it.close()
         assert vals == [1, 2]
 

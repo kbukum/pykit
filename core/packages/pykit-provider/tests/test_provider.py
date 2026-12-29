@@ -54,7 +54,7 @@ class ListBoxIterator(BoxIterator[str]):
 
     async def next(self) -> str | None:
         if self._index >= len(self._items):
-            return None
+            raise StopAsyncIteration
         val = self._items[self._index]
         self._index += 1
         return val
@@ -66,8 +66,8 @@ class ListBoxIterator(BoxIterator[str]):
 class EmptyBoxIterator(BoxIterator[int]):
     """BoxIterator that is immediately exhausted."""
 
-    async def next(self) -> int | None:
-        return None
+    async def next(self) -> int:
+        raise StopAsyncIteration
 
 
 class EchoRequestResponse:
@@ -195,7 +195,8 @@ class TestBoxIterator:
         assert await it.next() == "a"
         assert await it.next() == "b"
         assert await it.next() == "c"
-        assert await it.next() is None
+        with pytest.raises(StopAsyncIteration):
+            await it.next()
 
     async def test_close(self) -> None:
         it = ListBoxIterator(["x"])
