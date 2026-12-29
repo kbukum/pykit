@@ -38,7 +38,7 @@ consumer = registry.consumer(KafkaConfig(topics=["events"]))
 - `KafkaComponent` for component-style lifecycle management
 - `KafkaConfig` for adapter-specific settings
 - `register(registry)` to register the `"kafka"` adapter explicitly
-- Optional middleware and helpers, including retry, tracing, metrics, dead-letter support, and Kafka error classification
+- Optional tracing and metrics middleware and Kafka error classification; retry and dead-letter middleware come from `pykit-messaging`
 
 ## Configuration highlights
 

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from pykit_messaging.bridge.provider import ConsumerStream, ProducerSink
 from pykit_messaging.memory import InMemoryBroker
-from pykit_messaging.types import Message
+from pykit_messaging.types import Message, MessageHandler
 
 
 class TestProducerSink:
@@ -121,3 +123,39 @@ class TestConsumerStream:
         await asyncio.sleep(0.05)
         result = await it.next()
         assert result is None
+
+    async def test_consumer_failure_is_raised_not_reported_as_eof(self) -> None:
+        class _Failing:
+            async def consume(self, handler: MessageHandler) -> None:
+                await handler(Message(key=None, value=b"one", topic="t", partition=0, offset=0))
+                raise ConnectionError("lost")
+
+            async def close(self) -> None:
+                return None
+
+        it = await ConsumerStream("stream", _Failing()).execute(None)  # type: ignore[arg-type]
+
+        assert (await it.next()) is not None
+        for _ in range(2):
+            with pytest.raises(ConnectionError):
+                await it.next()
+        await it.close()
+
+    async def test_slow_reader_applies_backpressure(self) -> None:
+        delivered = 0
+
+        class _Flood:
+            async def consume(self, handler: MessageHandler) -> None:
+                nonlocal delivered
+                while True:
+                    await handler(Message(key=None, value=b"x", topic="t", partition=0, offset=0))
+                    delivered += 1
+
+            async def close(self) -> None:
+                return None
+
+        it = await ConsumerStream("stream", _Flood(), max_buffered=2).execute(None)  # type: ignore[arg-type]
+        await asyncio.sleep(0.01)
+
+        assert delivered == 2
+        await it.close()

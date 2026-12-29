@@ -79,13 +79,13 @@ wrapped = chain_handlers(base, dedup(DedupConfig(window_size=100, ttl=60.0)))
 - **Message / Event** — Wire-format envelope and structured domain event types
 - **ManagedProducer / ManagedConsumer** — Lifecycle wrappers with metrics and graceful shutdown
 - **MessageRouter** — Topic-based handler dispatch with fnmatch wildcard patterns
-- **BatchProducer** — Collects and flushes messages in size/time/byte-triggered batches
+- **BatchProducer** — Collects and flushes messages in size/time/byte-triggered batches; accepted messages are kept until the producer accepts them (at-least-once)
 - **KafkaProducer / KafkaConsumer / KafkaComponent** — Optional Kafka implementation using aiokafka
 - **NatsProducer / NatsConsumer** — Optional core NATS subject implementation using nats-py
 - **RabbitMqProducer / RabbitMqConsumer** — Optional RabbitMQ implementation using aio-pika
 - **InMemoryBroker** — In-memory broker for testing with bounded queues/history and assertion helpers
-- **DeadLetterProducer / DeadLetterEnvelope** — Opt-in DLQ routing with canonical `original_topic`, `error`, `retry_count`, `timestamp`, `headers`, and `payload` fields plus redaction
-- **DedupHandler / CircuitBreakerHandler** — Middleware for deduplication and circuit breaking
+- **DeadLetterProducer / DeadLetterEnvelope** — Opt-in DLQ routing that keeps the original payload, key and headers for `replay()`, adds `x-dead-letter-*` metadata, drops credential headers and redacts error text. Give dead-letter topics the same access controls as their source.
+- **DedupHandler / CircuitBreakerHandler** — Deduplication of successfully handled messages (by `message-id`, else broker position) and circuit breaking
 - **chain_handlers()** — Compose middleware around a base handler
 - **assert_published() / wait_for_message()** — Test assertion helpers
 

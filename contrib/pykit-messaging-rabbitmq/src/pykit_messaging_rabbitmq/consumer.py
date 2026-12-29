@@ -4,36 +4,32 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import logging
 from collections.abc import Awaitable, Mapping
 from datetime import UTC, datetime
-from types import TracebackType
 from typing import Protocol, cast
 
 from pykit_messaging.types import Message, MessageHandler
 from pykit_messaging_rabbitmq.config import RabbitMqConfig
+
+logger = logging.getLogger(__name__)
 
 
 class _RabbitRawMessage(Protocol):
     body: bytes
     routing_key: str
     correlation_id: str | None
+    message_id: str | None
     headers: object | None
 
-    def process(self) -> _RabbitMessageProcess:
-        """Return a context manager that handles message acknowledgements."""
+    async def ack(self) -> None:
+        """Acknowledge the delivery."""
 
+    async def nack(self, *, requeue: bool = True) -> None:
+        """Negatively acknowledge the delivery."""
 
-class _RabbitMessageProcess(Protocol):
-    async def __aenter__(self) -> object:
-        """Enter message processing context."""
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> object:
-        """Exit message processing context and finalize acknowledgement state."""
+    async def reject(self, *, requeue: bool = False) -> None:
+        """Reject the delivery, dead-lettering it when not requeued."""
 
 
 class _Exchange(Protocol):
@@ -68,6 +64,7 @@ class _Channel(Protocol):
         durable: bool,
         auto_delete: bool = False,
         exclusive: bool = False,
+        arguments: dict[str, object] | None = None,
     ) -> _Queue:
         """Declare and return a queue."""
 
@@ -91,7 +88,12 @@ class _AioPikaModule(Protocol):
 
 
 class RabbitMqConsumer:
-    """RabbitMQ-backed consumer requiring the ``rabbitmq`` extra."""
+    """RabbitMQ-backed consumer requiring the ``rabbitmq`` extra.
+
+    Unless ``auto_ack`` is set, a failed handler moves the message to the queue's
+    ``<queue><dead_letter_suffix>`` dead-letter queue, or requeues it when the suffix
+    is empty. Failed messages are never dropped.
+    """
 
     def __init__(self, config: RabbitMqConfig) -> None:
         config.validate()
@@ -103,24 +105,31 @@ class RabbitMqConsumer:
         self._exchange: _Exchange | None = None
         self._consumer_tags: list[tuple[_Queue, str]] = []
         self._closed = asyncio.Event()
+        self._lock = asyncio.Lock()
 
     async def start(self) -> None:
         """Connect to RabbitMQ and open a consuming channel."""
-        if self._connection is not None:
-            return
-        aio_pika = _import_aio_pika()
-        self._aio_pika = aio_pika
-        connect_kwargs: dict[str, object] = {"timeout": self._config.request_timeout_ms / 1000}
-        if self._config.username:
-            connect_kwargs["login"] = self._config.username
-            connect_kwargs["password"] = self._config.password
-        if self._config.connection_name:
-            connect_kwargs["client_properties"] = {"connection_name": self._config.connection_name}
-        self._connection = await aio_pika.connect_robust(self._config.url, **connect_kwargs)
-        self._channel = await self._connection.channel(publisher_confirms=False)
-        await self._channel.set_qos(prefetch_count=self._config.max_in_flight)
-        self._exchange = await _resolve_exchange(aio_pika, self._channel, self._config)
-        self._closed.clear()
+        async with self._lock:
+            if self._connection is not None:
+                return
+            aio_pika = _import_aio_pika()
+            connect_kwargs: dict[str, object] = {"timeout": self._config.request_timeout_ms / 1000}
+            if self._config.username:
+                connect_kwargs["login"] = self._config.username
+                connect_kwargs["password"] = self._config.password
+            if self._config.connection_name:
+                connect_kwargs["client_properties"] = {"connection_name": self._config.connection_name}
+            connection = await aio_pika.connect_robust(self._config.url, **connect_kwargs)
+            try:
+                channel = await connection.channel(publisher_confirms=False)
+                await channel.set_qos(prefetch_count=self._config.max_in_flight)
+                exchange = await _resolve_exchange(aio_pika, channel, self._config)
+            except BaseException:
+                await connection.close()
+                raise
+            self._aio_pika = aio_pika
+            self._connection, self._channel, self._exchange = connection, channel, exchange
+            self._closed.clear()
 
     async def subscribe(self, topics: list[str]) -> None:
         """Set queue names/routing keys consumed by this consumer."""
@@ -131,21 +140,40 @@ class RabbitMqConsumer:
         await self.start()
         channel = _require_channel(self._channel)
         exchange = _require_exchange(self._exchange)
+        dead_letters = bool(self._config.dead_letter_suffix) and not self._config.auto_ack
 
         async def _handle(raw_message: object, logical_topic: str) -> None:
             message = cast("_RabbitRawMessage", raw_message)
             if self._config.auto_ack:
                 await handler(_to_message(message, logical_topic))
                 return
-            async with message.process():
+            try:
                 await handler(_to_message(message, logical_topic))
+            except asyncio.CancelledError:
+                await message.nack(requeue=True)
+                raise
+            except Exception:
+                logger.exception("RabbitMQ handler failed for %s", logical_topic)
+                await message.reject(requeue=not dead_letters)
+            else:
+                await message.ack()
 
         for topic in self._topics:
+            queue_name = self._config.queue_for(topic)
+            arguments: dict[str, object] | None = None
+            if dead_letters:
+                dead_letter_queue = f"{queue_name}{self._config.dead_letter_suffix}"
+                await channel.declare_queue(dead_letter_queue, durable=self._config.durable)
+                arguments = {
+                    "x-dead-letter-exchange": "",
+                    "x-dead-letter-routing-key": dead_letter_queue,
+                }
             queue = await channel.declare_queue(
-                self._config.queue_for(topic),
+                queue_name,
                 durable=self._config.durable,
                 auto_delete=self._config.auto_delete,
                 exclusive=self._config.exclusive,
+                arguments=arguments,
             )
             if self._config.exchange_name:
                 await queue.bind(exchange, routing_key=self._config.routing_key(topic))
@@ -200,12 +228,14 @@ def _require_exchange(exchange: _Exchange | None) -> _Exchange:
 
 def _to_message(raw_message: _RabbitRawMessage, logical_topic: str) -> Message:
     headers = _headers_to_dict(raw_message.headers)
+    if raw_message.message_id:
+        headers.setdefault("message-id", raw_message.message_id)
     return Message(
         key=raw_message.correlation_id,
         value=raw_message.body,
         topic=logical_topic,
-        partition=0,
-        offset=0,
+        partition=None,
+        offset=None,
         timestamp=datetime.now(UTC),
         headers=headers,
     )

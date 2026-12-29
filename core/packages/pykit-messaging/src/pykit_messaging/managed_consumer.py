@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import time
 
@@ -23,6 +22,7 @@ class ManagedConsumer:
         handler: The handler to dispatch messages to.
         name: A human-readable name for logging.
         metrics: Optional metrics collector; defaults to NoopMetrics.
+        drain_timeout: Seconds ``stop`` lets the loop finish before cancelling it.
     """
 
     def __init__(
@@ -31,44 +31,53 @@ class ManagedConsumer:
         handler: MessageHandlerProtocol,
         name: str,
         metrics: MetricsCollector | None = None,
+        *,
+        drain_timeout: float = 30.0,
     ) -> None:
         self._inner = inner
         self._handler = handler
         self._name = name
         self._metrics: MetricsCollector = metrics or NoopMetrics()
+        self._drain_timeout = drain_timeout
         self._task: asyncio.Task[None] | None = None
-        self._running = False
+        self._error: Exception | None = None
 
     async def start(self) -> None:
         """Start the consumption loop as an asyncio task.
 
         Raises:
-            RuntimeError: If the consumer is already running.
+            RuntimeError: If the consumer is already started.
         """
-        if self._running:
+        if self._task is not None:
             msg = f"Consumer '{self._name}' is already running"
             raise RuntimeError(msg)
-        self._running = True
+        self._error = None
         self._task = asyncio.create_task(self._consume_loop(), name=f"consumer-{self._name}")
         logger.debug("Consumer '%s' started", self._name)
 
     async def stop(self) -> None:
-        """Stop consumption with graceful shutdown."""
-        if not self._running:
+        """Close the consumer and let in-flight handling finish."""
+        task, self._task = self._task, None
+        if task is None:
             return
-        self._running = False
-        await self._inner.close()
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        try:
+            await self._inner.close()
+            await asyncio.wait({task}, timeout=self._drain_timeout)
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.wait({task})
         logger.debug("Consumer '%s' stopped", self._name)
 
     @property
     def is_running(self) -> bool:
-        """Whether the consumer is currently running."""
-        return self._running
+        """Whether the consumption loop is running."""
+        return self._task is not None and not self._task.done()
+
+    @property
+    def error(self) -> Exception | None:
+        """The failure that ended the consumption loop, if any."""
+        return self._error
 
     async def _consume_loop(self) -> None:
         """Internal consumption loop that wraps the handler with metrics."""
@@ -87,8 +96,6 @@ class ManagedConsumer:
 
         try:
             await self._inner.consume(_metered_handler)
-        except asyncio.CancelledError:
-            logger.debug("Consumer '%s' consumption loop cancelled", self._name)
-        except Exception:
+        except Exception as exc:
+            self._error = exc
             logger.exception("Consumer '%s' consumption loop failed", self._name)
-            self._running = False

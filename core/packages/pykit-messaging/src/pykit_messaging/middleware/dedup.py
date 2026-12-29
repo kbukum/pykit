@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections import OrderedDict
@@ -14,11 +15,12 @@ from pykit_messaging.types import Message
 logger = logging.getLogger(__name__)
 
 
-def _default_key_func(msg: Message) -> str:
-    """Extract dedup key from the ``message-id`` header or fall back to offset."""
-    msg_id = msg.headers.get("message-id")
-    if msg_id:
+def _default_key_func(msg: Message) -> str | None:
+    """Use the ``message-id`` header, else the broker position; ``None`` disables dedup."""
+    if msg_id := msg.headers.get("message-id"):
         return msg_id
+    if msg.offset is None:
+        return None
     return f"{msg.topic}:{msg.partition}:{msg.offset}"
 
 
@@ -27,19 +29,23 @@ class DedupConfig:
     """Configuration for deduplication middleware.
 
     Args:
-        key_func: Function to extract a dedup key from a message.
-            Defaults to the ``message-id`` header.
+        key_func: Function to extract a dedup key from a message, or ``None`` to
+            process it without deduplication. Defaults to the ``message-id`` header,
+            then ``topic:partition:offset``.
         window_size: Maximum number of keys to keep in the dedup window.
         ttl: Time-to-live in seconds for dedup entries.
     """
 
-    key_func: Callable[[Message], str] | None = None
+    key_func: Callable[[Message], str | None] | None = None
     window_size: int = 10000
     ttl: float = 300.0
 
 
 class DedupHandler:
-    """Skips duplicate messages by key within a sliding window.
+    """Skips messages already handled successfully within a sliding window.
+
+    Failed deliveries are not recorded, so redelivery is processed again. A duplicate
+    that arrives while the first delivery is in flight waits for its outcome.
 
     Args:
         inner: The handler to delegate non-duplicate messages to.
@@ -55,6 +61,7 @@ class DedupHandler:
         self._config = config or DedupConfig()
         self._key_func = self._config.key_func or _default_key_func
         self._seen: OrderedDict[str, float] = OrderedDict()
+        self._in_flight: dict[str, asyncio.Future[None]] = {}
 
     async def handle(self, msg: Message) -> None:
         """Handle a message, skipping duplicates.
@@ -63,21 +70,30 @@ class DedupHandler:
             msg: The message to handle.
         """
         key = self._key_func(msg)
-        now = time.monotonic()
-
-        self._evict_expired(now)
-
-        if key in self._seen:
-            logger.debug("Duplicate message skipped: %s", key)
+        if key is None:
+            await self._inner.handle(msg)
             return
 
-        self._seen[key] = now
+        while True:
+            self._evict_expired(time.monotonic())
+            if key in self._seen:
+                logger.debug("Duplicate message skipped: %s", key)
+                return
+            pending = self._in_flight.get(key)
+            if pending is None:
+                break
+            await asyncio.shield(pending)
 
-        # Evict oldest entries if window is full
-        while len(self._seen) > self._config.window_size:
-            self._seen.popitem(last=False)
-
-        await self._inner.handle(msg)
+        done = asyncio.get_running_loop().create_future()
+        self._in_flight[key] = done
+        try:
+            await self._inner.handle(msg)
+            self._seen[key] = time.monotonic()
+            while len(self._seen) > self._config.window_size:
+                self._seen.popitem(last=False)
+        finally:
+            del self._in_flight[key]
+            done.set_result(None)
 
     def _evict_expired(self, now: float) -> None:
         """Remove entries older than TTL from the front of the window."""

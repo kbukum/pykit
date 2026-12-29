@@ -32,7 +32,8 @@ class BatchProducer:
     """Collects messages and flushes them to an underlying producer in batches.
 
     Batches are flushed when any configured limit is reached (size, bytes) or
-    when the periodic timer fires.
+    when the periodic timer fires. Accepted messages stay buffered until the
+    underlying producer accepts them, so delivery is at-least-once.
 
     Args:
         producer: The underlying producer to delegate batch sends to.
@@ -54,23 +55,16 @@ class BatchProducer:
         self._lock = asyncio.Lock()
         self._timer_task: asyncio.Task[None] | None = None
         self._closed = False
-        self._start_timer()
-
-    def _start_timer(self) -> None:
-        """Start the periodic flush timer."""
-        if self._config.max_wait > 0:
-            self._timer_task = asyncio.get_event_loop().create_task(self._periodic_flush())
 
     async def _periodic_flush(self) -> None:
         """Periodically flush the buffer based on ``max_wait``."""
-        try:
-            while not self._closed:
-                await asyncio.sleep(self._config.max_wait)
-                async with self._lock:
-                    if self._buffer:
-                        await self._do_flush()
-        except asyncio.CancelledError:
-            return
+        while not self._closed:
+            await asyncio.sleep(self._config.max_wait)
+            async with self._lock:
+                try:
+                    await self._do_flush()
+                except Exception:
+                    logger.exception("Periodic batch flush failed; %d messages retained", len(self._buffer))
 
     async def send(self, msg: Message) -> None:
         """Buffer a message. Auto-flushes when configured limits are reached.
@@ -80,12 +74,15 @@ class BatchProducer:
 
         Raises:
             RuntimeError: If the batch producer has been closed.
+            Exception: The producer's error if the triggered flush fails; ``msg``
+                is then not accepted and earlier messages stay buffered.
         """
-        if self._closed:
-            msg_text = "BatchProducer is closed"
-            raise RuntimeError(msg_text)
-
         async with self._lock:
+            if self._closed:
+                msg_text = "BatchProducer is closed"
+                raise RuntimeError(msg_text)
+            if self._timer_task is None and self._config.max_wait > 0:
+                self._timer_task = asyncio.create_task(self._periodic_flush())
             self._buffer.append(msg)
             self._buffer_bytes += len(msg.value)
 
@@ -94,29 +91,37 @@ class BatchProducer:
                 should_flush = self._buffer_bytes >= self._config.max_bytes
 
             if should_flush:
-                await self._do_flush()
+                try:
+                    await self._do_flush()
+                except BaseException:
+                    self._buffer.pop()
+                    self._buffer_bytes -= len(msg.value)
+                    raise
 
     async def flush(self) -> None:
         """Force flush all buffered messages."""
         async with self._lock:
-            if self._buffer:
-                await self._do_flush()
+            await self._do_flush()
 
     async def close(self) -> None:
-        """Flush remaining messages and stop the background flush timer."""
-        self._closed = True
-        if self._timer_task is not None:
-            self._timer_task.cancel()
+        """Stop the flush timer and flush remaining messages.
+
+        Raises if the final flush fails; the messages stay buffered so ``flush`` can retry.
+        """
+        async with self._lock:
+            self._closed = True
+            task, self._timer_task = self._timer_task, None
+            if task is not None:
+                task.cancel()
+        if task is not None:
             with contextlib.suppress(asyncio.CancelledError):
-                await self._timer_task
-            self._timer_task = None
+                await task
         await self.flush()
 
     async def _do_flush(self) -> None:
-        """Flush the current buffer via the underlying producer."""
+        """Send the buffer; it is only cleared once the producer accepts it."""
         if not self._buffer:
             return
-        batch = list(self._buffer)
+        await self._producer.send_batch(list(self._buffer))
         self._buffer.clear()
         self._buffer_bytes = 0
-        await self._producer.send_batch(batch)

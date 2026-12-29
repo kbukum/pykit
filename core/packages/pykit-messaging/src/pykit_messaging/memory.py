@@ -209,7 +209,12 @@ class InMemoryProducer:
 
     async def send_event(self, topic: str, event: Event) -> None:
         """Send a structured event to *topic*."""
-        await self.send(topic, event.to_json(), key=event.subject or None)
+        await self.send(
+            topic,
+            event.to_json(),
+            key=event.subject or None,
+            headers={"message-id": event.id, "event-type": event.type},
+        )
 
     async def send_json(self, topic: str, data: JsonValue, key: str | None = None) -> None:
         """Send a JSON-serialised payload to *topic*."""
@@ -235,16 +240,15 @@ class InMemoryConsumer:
     def __init__(self, queues: dict[str, asyncio.Queue[Message]], topics: list[str]) -> None:
         self._queues = queues
         self._topics = list(topics)
-        self._running = False
+        self._closed = False
 
     async def subscribe(self, topics: list[str]) -> None:
         """Subscribe to the given topics."""
         self._topics = list(topics)
 
     async def consume(self, handler: MessageHandler) -> None:
-        """Consume messages and dispatch to *handler*."""
-        self._running = True
-        while self._running:
+        """Consume messages and dispatch to *handler* until closed."""
+        while not self._closed:
             for topic in self._topics:
                 if topic in self._queues:
                     try:
@@ -255,5 +259,5 @@ class InMemoryConsumer:
             await asyncio.sleep(0.01)
 
     async def close(self) -> None:
-        """Stop the consume loop."""
-        self._running = False
+        """Stop the consume loop; a closed consumer cannot consume again."""
+        self._closed = True

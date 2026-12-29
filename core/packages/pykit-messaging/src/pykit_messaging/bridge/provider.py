@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import dataclass
 
 from pykit_messaging.protocols import MessageConsumer, MessageProducer
 from pykit_messaging.types import Message
@@ -57,38 +58,62 @@ class ProducerSink:
         )
 
 
-class _ConsumerBoxIterator(BoxIterator[Message]):
-    """Async iterator that pulls messages from a consumer via a queue."""
+@dataclass(frozen=True)
+class _Failure:
+    error: Exception
 
-    def __init__(self, consumer: MessageConsumer) -> None:
+
+class _ConsumerBoxIterator(BoxIterator[Message]):
+    """Async iterator that pulls messages from a consumer via a bounded queue.
+
+    A full queue blocks the consumer's handler. ``next`` returns ``None`` only when
+    consumption ends cleanly and re-raises the consumer's failure otherwise.
+    """
+
+    def __init__(self, consumer: MessageConsumer, max_buffered: int) -> None:
+        if max_buffered < 1:
+            raise ValueError("max_buffered must be at least 1")
         self._consumer = consumer
-        self._queue: asyncio.Queue[Message | None] = asyncio.Queue()
+        self._queue: asyncio.Queue[Message | _Failure | None] = asyncio.Queue(maxsize=max_buffered)
         self._task: asyncio.Task[None] | None = None
+        self._terminal: _Failure | None = None
+        self._ended = False
 
     async def start(self) -> None:
         """Start the background consume loop."""
         self._task = asyncio.create_task(self._run())
 
     async def _run(self) -> None:
-        async def _handler(msg: Message) -> None:
-            await self._queue.put(msg)
-
         try:
-            await self._consumer.consume(_handler)
-        finally:
+            await self._consumer.consume(self._queue.put)
+        except Exception as exc:
+            await self._queue.put(_Failure(exc))
+        else:
             await self._queue.put(None)
 
     async def next(self) -> Message | None:
         """Return the next message, or ``None`` when exhausted."""
-        return await self._queue.get()
+        if not self._ended:
+            item = await self._queue.get()
+            if isinstance(item, Message):
+                return item
+            self._ended = True
+            self._terminal = item
+        if self._terminal is not None:
+            raise self._terminal.error
+        return None
 
     async def close(self) -> None:
         """Stop consuming and release resources."""
-        await self._consumer.close()
-        if self._task and not self._task.done():
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
+        try:
+            await self._consumer.close()
+        finally:
+            if self._task is not None and not self._task.done():
+                self._task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._task
+            if self._queue.empty():
+                self._queue.put_nowait(None)
 
 
 class ConsumerStream:
@@ -101,11 +126,13 @@ class ConsumerStream:
     Args:
         name: Unique name for this stream provider.
         consumer: The message consumer to wrap.
+        max_buffered: Messages buffered before the consumer is paused.
     """
 
-    def __init__(self, name: str, consumer: MessageConsumer) -> None:
+    def __init__(self, name: str, consumer: MessageConsumer, *, max_buffered: int = 100) -> None:
         self._name = name
         self._consumer = consumer
+        self._max_buffered = max_buffered
 
     @property
     def name(self) -> str:
@@ -125,6 +152,6 @@ class ConsumerStream:
         Returns:
             An async iterator yielding messages from the consumer.
         """
-        it = _ConsumerBoxIterator(self._consumer)
+        it = _ConsumerBoxIterator(self._consumer, self._max_buffered)
         await it.start()
         return it

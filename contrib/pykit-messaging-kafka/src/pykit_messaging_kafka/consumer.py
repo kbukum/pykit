@@ -74,13 +74,21 @@ _START_BACKOFF_BASE = 1.0
 _START_BACKOFF_MAX = 10.0
 
 
+async def _discard(consumer: _KafkaConsumerClient) -> None:
+    try:
+        await consumer.stop()
+    except (KafkaError, RuntimeError):
+        logger.warning("Stopping a failed Kafka consumer raised", exc_info=True)
+
+
 class KafkaConsumer:
     """Async Kafka consumer with automatic reconnection."""
 
     def __init__(self, config: KafkaConfig) -> None:
+        config.validate()
         self._config = config
         self._consumer: _KafkaConsumerClient | None = None
-        self._stopped = False
+        self._stop = asyncio.Event()
 
     def _build_kwargs(self) -> dict[str, object]:
         cfg = self._config
@@ -96,8 +104,8 @@ class KafkaConsumer:
             "retry_backoff_ms": cfg.retry_backoff_ms,
         }
         kwargs["max_poll_records"] = cfg.max_poll_records or cfg.max_in_flight
-        if cfg.ssl_context is not None:
-            kwargs["ssl_context"] = cfg.ssl_context
+        if (ssl_context := cfg.tls_context()) is not None:
+            kwargs["ssl_context"] = ssl_context
         if cfg.sasl_mechanism:
             kwargs["sasl_mechanism"] = cfg.sasl_mechanism
             kwargs["sasl_plain_username"] = cfg.sasl_username
@@ -107,7 +115,7 @@ class KafkaConsumer:
     async def start(self) -> None:
         """Create and start the underlying AIOKafkaConsumer with retry."""
         _load_aiokafka()
-        self._stopped = False
+        self._stop.clear()
         cfg = self._config
         kwargs = self._build_kwargs()
         topics = cfg.subscriptions or cfg.topics
@@ -155,49 +163,48 @@ class KafkaConsumer:
             raise exc.last_error from exc
 
     async def _reconnect(self) -> None:
-        """Stop current consumer and restart with backoff."""
+        """Replace the lost consumer, backing off until it connects or ``stop`` is called."""
         topics = self._config.subscriptions or self._config.topics
         topics_str = ", ".join(topics) if topics else "(none)"
-        # Silently close old consumer
-        if self._consumer is not None:
-            with contextlib.suppress(KafkaError, RuntimeError):
-                await self._consumer.stop()
-            self._consumer = None
+        lost, self._consumer = self._consumer, None
+        if lost is not None:
+            await _discard(lost)
 
-        attempt = 1
-        backoff_config = RetryConfig(
-            initial_backoff=1.0,
-            max_backoff=_START_BACKOFF_MAX,
-            jitter=0.0,
-        )
-        backoff = calculate_backoff(attempt, backoff_config)
-        while not self._stopped:
+        backoff_config = RetryConfig(initial_backoff=1.0, max_backoff=_START_BACKOFF_MAX, jitter=0.1)
+        attempt = 0
+        while not self._stop.is_set():
+            attempt += 1
+            consumer_factory = AIOKafkaConsumer
+            if consumer_factory is None:
+                raise RuntimeError("aiokafka consumer factory was not loaded")
+            consumer = consumer_factory(*topics, **self._build_kwargs())
+            connected = False
             try:
-                consumer_factory = AIOKafkaConsumer
-                if consumer_factory is None:
-                    raise RuntimeError("aiokafka consumer factory was not loaded")
-                self._consumer = consumer_factory(*topics, **self._build_kwargs())
-                await self._consumer.start()
-                logger.info("Kafka consumer reconnected (topics: %s)", topics_str)
-                return
+                await consumer.start()
+                connected = not self._stop.is_set()
             except KafkaError:
-                if self._stopped:
-                    return
+                backoff = calculate_backoff(min(attempt, 32), backoff_config)
                 logger.warning(
                     "Kafka reconnect failed, retrying in %.0fs (topics: %s)...",
                     backoff,
                     topics_str,
                 )
-                await asyncio.sleep(backoff)
-                attempt += 1
-                backoff = calculate_backoff(attempt, backoff_config)
+            finally:
+                if not connected:
+                    await _discard(consumer)
+            if connected:
+                self._consumer = consumer
+                logger.info("Kafka consumer reconnected (topics: %s)", topics_str)
+                return
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), backoff)
 
     async def stop(self) -> None:
         """Stop the consumer."""
-        self._stopped = True
-        if self._consumer is not None:
-            await self._consumer.stop()
-            self._consumer = None
+        self._stop.set()
+        consumer, self._consumer = self._consumer, None
+        if consumer is not None:
+            await consumer.stop()
 
     async def subscribe(self, topics: list[str]) -> None:
         """Update topic subscription."""
@@ -207,13 +214,14 @@ class KafkaConsumer:
 
     async def consume(self, handler: MessageHandler) -> None:
         """Read messages and dispatch to *handler*, reconnecting on broker loss."""
-        while not self._stopped:
-            if self._consumer is None:
+        while not self._stop.is_set():
+            consumer = self._consumer
+            if consumer is None:
                 raise RuntimeError("Consumer is not started")
 
             try:
-                async for record in self._consumer:
-                    if self._stopped:
+                async for record in consumer:
+                    if self._stop.is_set():
                         return
                     headers: dict[str, str] = {}
                     if record.headers:
@@ -233,11 +241,13 @@ class KafkaConsumer:
                     await handler(msg)
 
                     if self._config.commit_strategy.value == "post_handler_success":
-                        with contextlib.suppress(KafkaError):
-                            await self._consumer.commit()
+                        try:
+                            await consumer.commit()
+                        except KafkaError:
+                            logger.warning("Kafka commit failed; messages may be redelivered", exc_info=True)
 
             except (KafkaConnectionError, KafkaError) as e:
-                if self._stopped:
+                if self._stop.is_set():
                     return
                 logger.warning("Kafka connection lost (%s), reconnecting...", e)
                 await self._reconnect()

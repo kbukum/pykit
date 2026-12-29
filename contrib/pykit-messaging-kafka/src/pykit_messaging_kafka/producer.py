@@ -72,6 +72,7 @@ class KafkaProducer:
     """Async Kafka producer."""
 
     def __init__(self, config: KafkaConfig) -> None:
+        config.validate()
         self._config = config
         self._producer: _KafkaProducerClient | None = None
 
@@ -81,20 +82,19 @@ class KafkaProducer:
         cfg = self._config
         kwargs: dict[str, object] = {
             "bootstrap_servers": ",".join(cfg.brokers),
-            "compression_type": cfg.compression_type,
+            "compression_type": None if cfg.compression_type == "none" else cfg.compression_type,
             "max_batch_size": cfg.max_batch_size,
             "request_timeout_ms": cfg.request_timeout_ms,
             "retry_backoff_ms": cfg.retry_backoff_ms,
             "security_protocol": cfg.security_protocol,
             "linger_ms": cfg.linger_ms,
-            "acks": cfg.acks,
+            "acks": cfg.acks if cfg.acks == "all" else int(cfg.acks),
             "enable_idempotence": cfg.enable_idempotence,
-            "max_in_flight_requests_per_connection": cfg.max_in_flight,
         }
         if cfg.transactional_id:
             kwargs["transactional_id"] = cfg.transactional_id
-        if cfg.ssl_context is not None:
-            kwargs["ssl_context"] = cfg.ssl_context
+        if (ssl_context := cfg.tls_context()) is not None:
+            kwargs["ssl_context"] = ssl_context
         if cfg.sasl_mechanism:
             kwargs["sasl_mechanism"] = cfg.sasl_mechanism
             kwargs["sasl_plain_username"] = cfg.sasl_username
@@ -172,7 +172,7 @@ class KafkaProducer:
             topic,
             value=event.to_json(),
             key=event.id,
-            headers={"event-type": event.type},
+            headers={"message-id": event.id, "event-type": event.type},
         )
 
     async def send_json(self, topic: str, data: JsonValue, key: str | None = None) -> None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import importlib
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from pykit_errors import AppError
-from pykit_messaging import MessageConsumer, MessageProducer, MessagingRegistry
+from pykit_messaging import Message, MessageConsumer, MessageProducer, MessagingRegistry
 from pykit_messaging_kafka import KafkaConfig, KafkaConsumer, KafkaProducer
 from pykit_messaging_kafka import register as register_kafka
 from pykit_messaging_nats import NatsConfig, NatsConsumer, NatsProducer
@@ -239,6 +240,122 @@ assert "aio_pika" not in sys.modules
 """
     result = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+class _FakeAmqpMessage:
+    def __init__(self) -> None:
+        self.body = b"v"
+        self.routing_key = "events"
+        self.correlation_id = None
+        self.message_id = "m1"
+        self.headers: dict[str, str] = {}
+        self.ack = AsyncMock()
+        self.nack = AsyncMock()
+        self.reject = AsyncMock()
+
+
+def _fake_aio_pika(
+    declared: dict[str, object], consumers: list[object], subscribed: asyncio.Event | None = None
+) -> SimpleNamespace:
+    class FakeQueue:
+        async def consume(self, callback: object, *, no_ack: bool = False) -> str:
+            consumers.append(callback)
+            if subscribed is not None:
+                subscribed.set()
+            return "tag"
+
+        async def cancel(self, tag: str) -> None:
+            return None
+
+    async def declare_queue(name: str, **kwargs: object) -> FakeQueue:
+        declared[name] = kwargs.get("arguments")
+        return FakeQueue()
+
+    async def open_channel(**_kwargs: object) -> SimpleNamespace:
+        await asyncio.sleep(0)
+        return SimpleNamespace(
+            default_exchange=SimpleNamespace(publish=AsyncMock()),
+            set_qos=AsyncMock(),
+            declare_queue=declare_queue,
+            close=AsyncMock(),
+        )
+
+    connection = SimpleNamespace(channel=open_channel, close=AsyncMock())
+    return SimpleNamespace(
+        Message=lambda **kwargs: kwargs,
+        DeliveryMode=SimpleNamespace(PERSISTENT="persistent"),
+        ExchangeType=SimpleNamespace(DIRECT="direct"),
+        connect_robust=AsyncMock(return_value=connection),
+    )
+
+
+def _patch_sdk(monkeypatch: pytest.MonkeyPatch, name: str, module: object) -> None:
+    real_import_module = importlib.import_module
+    monkeypatch.setattr(importlib, "import_module", lambda n: module if n == name else real_import_module(n))
+
+
+@pytest.mark.asyncio
+async def test_rabbitmq_consumer_dead_letters_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    declared: dict[str, object] = {}
+    consumers: list[object] = []
+    subscribed = asyncio.Event()
+    fake = _fake_aio_pika(declared, consumers, subscribed)
+    _patch_sdk(monkeypatch, "aio_pika", fake)
+    consumer = RabbitMqConsumer(
+        RabbitMqConfig(url="amqp://broker/", topics=["events"], allow_insecure_dev=True)
+    )
+    seen: list[str] = []
+
+    async def handler(msg: Message) -> None:
+        seen.append(msg.headers["message-id"])
+        assert msg.offset is None
+        if len(seen) == 1:
+            raise RuntimeError("boom")
+
+    task = asyncio.create_task(consumer.consume(handler))
+    async with asyncio.timeout(1):
+        await subscribed.wait()
+    failed, succeeded = _FakeAmqpMessage(), _FakeAmqpMessage()
+    await consumers[0](failed)  # type: ignore[operator]
+    await consumers[0](succeeded)  # type: ignore[operator]
+    await consumer.close()
+    await task
+
+    assert declared == {
+        "events.dlq": None,
+        "events": {"x-dead-letter-exchange": "", "x-dead-letter-routing-key": "events.dlq"},
+    }
+    failed.reject.assert_awaited_once_with(requeue=False)
+    failed.ack.assert_not_awaited()
+    succeeded.ack.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_rabbitmq_concurrent_sends_connect_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _fake_aio_pika({}, [])
+    _patch_sdk(monkeypatch, "aio_pika", fake)
+    producer = RabbitMqProducer(RabbitMqConfig(url="amqp://broker/", allow_insecure_dev=True))
+
+    await asyncio.gather(producer.send("events", b"a"), producer.send("events", b"b"))
+
+    fake.connect_robust.assert_awaited_once()
+    await producer.close()
+
+
+@pytest.mark.asyncio
+async def test_nats_concurrent_sends_connect_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def connect(**_kwargs: object) -> SimpleNamespace:
+        await asyncio.sleep(0)
+        return SimpleNamespace(publish=AsyncMock(), close=AsyncMock())
+
+    fake = SimpleNamespace(connect=AsyncMock(side_effect=connect))
+    _patch_sdk(monkeypatch, "nats", fake)
+    producer = NatsProducer(NatsConfig(url="nats://broker:4222", allow_insecure_dev=True))
+
+    await asyncio.gather(producer.send("events", b"a"), producer.send("events", b"b"))
+
+    fake.connect.assert_awaited_once()
+    await producer.close()
 
 
 @pytest.mark.asyncio

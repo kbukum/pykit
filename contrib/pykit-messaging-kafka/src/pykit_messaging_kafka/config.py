@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ssl
 from dataclasses import dataclass, field
 
 from pykit_errors import AppError
@@ -51,6 +52,12 @@ class KafkaConfig(BrokerConfig):
     auto_offset_reset: str = "earliest"
     max_poll_records: int | None = None
 
+    def tls_context(self) -> object | None:
+        """The SSL context to use, verifying brokers with system CAs by default."""
+        if self.ssl_context is None and self.security_protocol in {"SSL", "SASL_SSL"}:
+            return ssl.create_default_context()
+        return self.ssl_context
+
     def validate(self) -> None:
         """Validate Kafka-specific and broker-neutral settings."""
         super().validate()
@@ -90,6 +97,8 @@ class KafkaConfig(BrokerConfig):
             raise AppError.invalid_input("linger_ms", "linger_ms must be greater than or equal to 0")
         if self.acks not in _ACKS:
             raise AppError.invalid_input("acks", "Kafka acks must be one of 0, 1, or all")
+        if self.enable_idempotence and self.acks != "all":
+            raise AppError.invalid_input("acks", "the idempotent producer requires acks=all")
         if self.auto_offset_reset not in _OFFSET_RESETS:
             raise AppError.invalid_input("auto_offset_reset", "unsupported Kafka auto_offset_reset")
         if self.session_timeout_ms < 1:

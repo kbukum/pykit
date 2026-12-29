@@ -37,7 +37,7 @@ pykit is a library. For each item a change touches, keep the named proof passing
 | Cross-origin redirects drop credentials | [redirects](../core/packages/pykit-httpclient/tests/test_redirects_and_resilience.py) |
 | gRPC servers bind loopback and serve plaintext only on request | [server transport](../core/packages/pykit-server/tests/test_server_transport.py) |
 | Logs mask secrets, including nested values and tracebacks | [masking](../core/packages/pykit-logging/tests/test_masking.py), [nested](../core/packages/pykit-logging/tests/test_nested_masking.py) |
-| Dead letters redact sensitive values | [middleware](../core/packages/pykit-messaging/tests/test_middleware_stack.py) |
+| Dead letters drop credential headers and redact error text; payloads are kept for replay, so dead-letter topics need the source's access controls | [middleware](../core/packages/pykit-messaging/tests/test_middleware_stack.py) |
 | Encryption uses a fresh salt and nonce and detects tampering | [encryption](../core/packages/pykit-encryption/tests/test_encryption_comprehensive.py), [properties](../core/packages/pykit-encryption/tests/test_encryption_properties.py) |
 | In-memory histories are bounded | [memory broker](../core/packages/pykit-messaging/tests/test_memory.py) |
 

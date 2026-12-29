@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from pykit_errors import AppError
 from pykit_messaging.types import Event, Message
 from pykit_messaging_kafka import (
     KafkaComponent,
@@ -19,6 +21,7 @@ from pykit_messaging_kafka import (
     is_connection_error,
     is_retryable_error,
 )
+from pykit_messaging_kafka import consumer as consumer_module
 
 # ---------------------------------------------------------------------------
 # Config
@@ -290,7 +293,7 @@ class TestConsumer:
 
             async def handler(msg: Message) -> None:
                 received.append(msg)
-                consumer._stopped = True
+                consumer._stop.set()
 
             await consumer.consume(handler)
             assert len(received) == 1
@@ -365,7 +368,7 @@ class TestConsumer:
 
             async def handler(e: Event) -> None:
                 received.append(e)
-                consumer._stopped = True
+                consumer._stop.set()
 
             await consumer.consume_events(handler)
             assert len(received) == 1
@@ -423,12 +426,77 @@ class TestErrors:
         assert is_retryable_error(err) is False
 
 
+class TestStartsAgainstRealClient:
+    """aiokafka's constructors validate their arguments, so only the network is stubbed."""
+
+    @pytest.mark.parametrize("config", [KafkaConfig(), KafkaConfig(compression_type="none", acks="all")])
+    async def test_producer_arguments_are_accepted(self, config: KafkaConfig) -> None:
+        with (
+            patch("aiokafka.AIOKafkaProducer.start", AsyncMock()),
+            patch("aiokafka.AIOKafkaProducer.stop", AsyncMock()),
+        ):
+            producer = KafkaProducer(config)
+            await producer.start()
+            await producer.stop()
+
+    async def test_consumer_arguments_are_accepted(self) -> None:
+        with (
+            patch("aiokafka.AIOKafkaConsumer.start", AsyncMock()),
+            patch("aiokafka.AIOKafkaConsumer.stop", AsyncMock()),
+        ):
+            consumer = KafkaConsumer(KafkaConfig(topics=["t"]))
+            await consumer.start()
+            await consumer.stop()
+
+    def test_non_idempotent_producer_may_relax_acks(self) -> None:
+        with pytest.raises(AppError):
+            KafkaConfig(acks="1").validate()
+        KafkaConfig(acks="1", enable_idempotence=False).validate()
+
+
+class TestReconnect:
+    async def test_failed_attempts_are_stopped_and_stop_interrupts_backoff(self) -> None:
+        with patch("pykit_messaging_kafka.consumer.AIOKafkaConsumer") as MockConsumer:
+            consumer = KafkaConsumer(KafkaConfig(topics=["t"]))
+            broken = AsyncMock()
+
+            async def _fail() -> None:
+                raise consumer_module.KafkaError("down")
+
+            broken.start = _fail
+            MockConsumer.return_value = broken
+            consumer_module._load_aiokafka()
+
+            task = asyncio.create_task(consumer._reconnect())
+            await asyncio.sleep(0.01)
+            await consumer.stop()
+            async with asyncio.timeout(0.5):
+                await task
+
+            broken.stop.assert_awaited()
+
+
 # ---------------------------------------------------------------------------
 # Component lifecycle
 # ---------------------------------------------------------------------------
 
 
 class TestComponent:
+    async def test_failed_consumer_start_stops_producer(self) -> None:
+        with (
+            patch("pykit_messaging_kafka.component.KafkaProducer") as MockProducer,
+            patch("pykit_messaging_kafka.component.KafkaConsumer") as MockConsumer,
+        ):
+            producer, consumer = AsyncMock(), AsyncMock()
+            consumer.start.side_effect = ConnectionError("down")
+            MockProducer.return_value = producer
+            MockConsumer.return_value = consumer
+
+            with pytest.raises(ConnectionError):
+                await KafkaComponent(KafkaConfig()).start()
+
+            producer.stop.assert_awaited_once()
+
     async def test_lifecycle(self) -> None:
         with (
             patch("pykit_messaging_kafka.component.KafkaProducer") as MockProducer,
