@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- OpenAI and Anthropic providers send tool definitions and `tool_choice`, Gemini honors `tool_choice`, and empty API keys send no credential header. The `new_adapter` factories, which dropped credentials, are removed.
+- LLM `stream()` yields canonical `pykit_ai` stream events instead of `StreamChunk`; a stream that ends before completion raises.
+
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.
 - The release workflow writes distributions to the path it uploads.

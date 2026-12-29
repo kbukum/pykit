@@ -6,28 +6,12 @@ import httpx
 import pytest
 
 from pykit_ai import ToolUseBlock
-from pykit_llm import StreamChunk
+from pykit_llm import StreamEvent, ToolUseStop
 from pykit_llm_openai.dialect import _iter_sse, _parse_response
 
 
-def _assemble_tool_calls(chunks: list[StreamChunk]) -> list[ToolUseBlock]:
-    states: dict[int, dict[str, str]] = {}
-    for chunk in chunks:
-        for tool_call in chunk.tool_calls or []:
-            state = states.setdefault(tool_call.index, {"id": "", "name": "", "input_json": ""})
-            if tool_call.id:
-                state["id"] = tool_call.id
-            if tool_call.name:
-                state["name"] = tool_call.name
-            state["input_json"] += tool_call.input_delta
-
-    result: list[ToolUseBlock] = []
-    for index in sorted(states):
-        state = states[index]
-        input_data = json.loads(state["input_json"] or "{}")
-        assert isinstance(input_data, dict)
-        result.append(ToolUseBlock(id=state["id"], name=state["name"], input=input_data))
-    return result
+def _assemble_tool_calls(events: list[StreamEvent]) -> list[ToolUseBlock]:
+    return [event.block for event in events if isinstance(event, ToolUseStop) and event.block]
 
 
 async def _parse_stream_tool_calls(events: list[str]) -> list[ToolUseBlock]:

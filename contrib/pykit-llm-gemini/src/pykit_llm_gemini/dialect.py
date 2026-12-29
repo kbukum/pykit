@@ -8,19 +8,29 @@ from typing import Any
 
 import httpx
 
-from pykit_ai import ContentBlock, FinishReason, TextBlock, ToolUseBlock, Usage
+from pykit_ai import (
+    ContentBlock,
+    FinishReason,
+    MessageStart,
+    MessageStop,
+    StreamEvent,
+    TextBlock,
+    TextDelta,
+    ToolUseBlock,
+    Usage,
+    UsageDelta,
+)
 from pykit_llm.errors import LLMError, LLMErrorCode, malformed_response
 from pykit_llm.provider import ProviderBase
+from pykit_llm.tool_stream import ToolCallAssembler, truncated_stream
 from pykit_llm.types import (
     AssistantMessage,
     CompletionRequest,
     CompletionResponse,
     Message,
-    StreamChunk,
     SystemMessage,
     ToolResultMessage,
     UserMessage,
-    _StreamToolCall,
     text_of,
 )
 from pykit_llm_gemini.config import GeminiConfig
@@ -32,6 +42,8 @@ _STOP_REASON_MAP: dict[str, FinishReason] = {
     "RECITATION": FinishReason.CONTENT_FILTER,
     "TOOL_USE": FinishReason.TOOL_USE,
 }
+
+_GEMINI_TOOL_MODES = {"auto": "AUTO", "none": "NONE", "required": "ANY", "specific": "ANY"}
 
 
 class GeminiProvider(ProviderBase):
@@ -72,8 +84,8 @@ class GeminiProvider(ProviderBase):
         with malformed_response("Gemini"):
             return _parse_response(resp.json())
 
-    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
-        """Stream generateContent via SSE."""
+    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
+        """Stream canonical events via SSE."""
         self._touch()
         model = request.model or self._config.model
         payload = _build_payload(request, self._config)
@@ -89,8 +101,8 @@ class GeminiProvider(ProviderBase):
                 if err is not None:
                     raise err
                 with malformed_response("Gemini"):
-                    async for chunk in _iter_sse(resp):
-                        yield chunk
+                    async for event in _iter_sse(resp):
+                        yield event
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:
@@ -134,6 +146,11 @@ def _build_payload(request: CompletionRequest, config: GeminiConfig) -> dict[str
                 ]
             }
         ]
+        if choice := request.tool_choice:
+            calling: dict[str, Any] = {"mode": _GEMINI_TOOL_MODES[choice.mode]}
+            if choice.function:
+                calling["allowedFunctionNames"] = [choice.function]
+            payload["toolConfig"] = {"functionCallingConfig": calling}
     if request.extra:
         payload.update(request.extra)
     return payload
@@ -222,47 +239,44 @@ def _classify_status(status_code: int) -> LLMError | None:
     return LLMError(f"HTTP {status_code}", status_code=status_code, code=LLMErrorCode.SERVER)
 
 
-async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamChunk]:
-    """Parse an SSE stream of Gemini-style events."""
+async def _iter_sse(resp: httpx.Response) -> AsyncIterator[StreamEvent]:
+    """Parse an SSE stream of Gemini-style chunks into canonical events."""
+    calls = ToolCallAssembler()
+    call_index = 0
+    started = False
     async for line in resp.aiter_lines():
         line = line.strip()
-        if not line or line.startswith(":"):
-            continue
         if not line.startswith("data: "):
             continue
-        payload = line[len("data: ") :]
         try:
-            data = json.loads(payload)
+            data = json.loads(line[len("data: ") :])
         except json.JSONDecodeError:
             continue
+        if not started:
+            started = True
+            yield MessageStart(model=data.get("modelVersion", ""))
         candidates = data.get("candidates", [])
         if not candidates:
             continue
         candidate = candidates[0]
-        parts = candidate.get("content", {}).get("parts", [])
-        text_content = ""
-        tool_calls: list[_StreamToolCall] = []
-        for part in parts:
+        for part in candidate.get("content", {}).get("parts", []):
             if "text" in part:
-                text_content += part["text"]
+                yield TextDelta(text=part["text"])
             elif "functionCall" in part:
                 function_call = part["functionCall"]
-                tool_calls.append(
-                    _StreamToolCall(
-                        id=function_call.get("name", ""),
-                        name=function_call.get("name", ""),
-                        input_delta=json.dumps(function_call.get("args", {})),
+                name = function_call.get("name", "")
+                yield calls.start(call_index, name, name)
+                yield calls.delta(call_index, json.dumps(function_call.get("args", {})))
+                yield calls.stop(call_index)
+                call_index += 1
+        if finish_reason := candidate.get("finishReason"):
+            if usage_meta := data.get("usageMetadata"):
+                yield UsageDelta(
+                    usage=Usage(
+                        input_tokens=usage_meta.get("promptTokenCount", 0),
+                        output_tokens=usage_meta.get("candidatesTokenCount", 0),
                     )
                 )
-        usage_meta = data.get("usageMetadata")
-        usage = (
-            Usage(
-                input_tokens=usage_meta.get("promptTokenCount", 0),
-                output_tokens=usage_meta.get("candidatesTokenCount", 0),
-            )
-            if usage_meta
-            else None
-        )
-        finish_reason = candidate.get("finishReason")
-        done = bool(finish_reason)
-        yield StreamChunk(content=text_content, usage=usage, done=done, tool_calls=tool_calls or None)
+            yield MessageStop(finish_reason=_STOP_REASON_MAP.get(finish_reason, FinishReason.STOP))
+            return
+    raise truncated_stream("Gemini")

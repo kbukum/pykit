@@ -12,8 +12,9 @@ from pykit_llm import (
     CompletionRequest,
     LLMConfig,
     LLMProvider,
-    StreamChunk,
+    TextDelta,
     Usage,
+    UsageDelta,
     user,
 )
 from pykit_llm.errors import (
@@ -201,24 +202,6 @@ class TestCompletionRequestExtended:
 
 
 # ---------------------------------------------------------------------------
-# StreamChunk edge cases
-# ---------------------------------------------------------------------------
-
-
-class TestStreamChunkExtended:
-    def test_done_with_content(self):
-        c = StreamChunk(content="final word", done=True)
-        assert c.content == "final word"
-        assert c.done is True
-
-    def test_done_with_usage(self):
-        u = Usage(input_tokens=10, output_tokens=5)
-        c = StreamChunk(done=True, usage=u)
-        assert c.usage is not None
-        assert c.usage.input_tokens + c.usage.output_tokens == 15
-
-
-# ---------------------------------------------------------------------------
 # Config edge cases
 # ---------------------------------------------------------------------------
 
@@ -389,9 +372,8 @@ class TestOpenAISSEParsing:
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
             req = CompletionRequest(messages=[user("Hi")])
-            chunks = [c async for c in provider.stream(req)]
-            contents = [c.content for c in chunks if not c.done]
-            assert "Hello" in contents
+            events = [e async for e in provider.stream(req)]
+            assert "Hello" in [e.text for e in events if isinstance(e, TextDelta)]
         finally:
             await provider.close()
 
@@ -405,9 +387,8 @@ class TestOpenAISSEParsing:
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
             req = CompletionRequest(messages=[user("Hi")])
-            chunks = [c async for c in provider.stream(req)]
-            contents = [c.content for c in chunks if not c.done]
-            assert "ok" in contents
+            events = [e async for e in provider.stream(req)]
+            assert "ok" in [e.text for e in events if isinstance(e, TextDelta)]
         finally:
             await provider.close()
 
@@ -428,11 +409,9 @@ class TestOpenAISSEParsing:
         provider = OpenAIProvider(config, transport=_mock_transport(handler))
         try:
             req = CompletionRequest(messages=[user("Hi")])
-            chunks = [c async for c in provider.stream(req)]
-            content_chunks = [c for c in chunks if not c.done]
-            assert len(content_chunks) >= 1
-            assert content_chunks[0].usage is not None
-            assert content_chunks[0].usage.input_tokens + content_chunks[0].usage.output_tokens == 6
+            events = [e async for e in provider.stream(req)]
+            (usage,) = [e.usage for e in events if isinstance(e, UsageDelta)]
+            assert usage.input_tokens + usage.output_tokens == 6
         finally:
             await provider.close()
 

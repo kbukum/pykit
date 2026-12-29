@@ -1917,7 +1917,6 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "pykit-ai" },
     { name = "pykit-embedding" },
-    { name = "pykit-httpclient" },
     { name = "pykit-llm" },
     { name = "pykit-resilience" },
 ]
@@ -1927,7 +1926,6 @@ requires-dist = [
     { name = "opentelemetry-api" },
     { name = "pykit-ai", editable = "../core/packages/pykit-ai" },
     { name = "pykit-embedding", editable = "../core/packages/pykit-embedding" },
-    { name = "pykit-httpclient", editable = "../core/packages/pykit-httpclient" },
     { name = "pykit-llm", editable = "../core/packages/pykit-llm" },
     { name = "pykit-resilience", editable = "../core/packages/pykit-resilience" },
 ]
@@ -1945,7 +1943,6 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "pykit-ai" },
     { name = "pykit-embedding" },
-    { name = "pykit-httpclient" },
     { name = "pykit-llm" },
     { name = "pykit-resilience" },
 ]
@@ -1955,7 +1952,6 @@ requires-dist = [
     { name = "opentelemetry-api" },
     { name = "pykit-ai", editable = "../core/packages/pykit-ai" },
     { name = "pykit-embedding", editable = "../core/packages/pykit-embedding" },
-    { name = "pykit-httpclient", editable = "../core/packages/pykit-httpclient" },
     { name = "pykit-llm", editable = "../core/packages/pykit-llm" },
     { name = "pykit-resilience", editable = "../core/packages/pykit-resilience" },
 ]

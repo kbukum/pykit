@@ -17,7 +17,7 @@ from typing import Protocol, runtime_checkable
 from pykit_ai import Capabilities, Message, StreamEvent
 from pykit_ai import count_tokens_approx as ai_count_tokens_approx
 from pykit_component import Health, HealthStatus
-from pykit_llm.types import CompletionRequest, CompletionResponse, StreamChunk
+from pykit_llm.types import CompletionRequest, CompletionResponse
 from pykit_provider import RequestResponse
 
 __all__ = [
@@ -36,8 +36,8 @@ class LLMProvider(Protocol):
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
         """Return a completion for the supplied request."""
 
-    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
-        """Yield streamed completion chunks for the supplied request."""
+    def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
+        """Yield canonical stream events for the supplied request."""
 
 
 @runtime_checkable
@@ -69,13 +69,13 @@ class Provider(RequestResponse[CompletionRequest, CompletionResponse], Protocol)
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
         """Return a completion for the supplied request."""
 
-    async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
+    def stream(self, request: CompletionRequest) -> AsyncIterator[StreamEvent]:
         """Yield streamed events for the supplied request."""
 
     async def execute(self, input: CompletionRequest) -> CompletionResponse:
         """Execute a single completion request and return its response."""
 
-    async def execute_stream(self, input: CompletionRequest) -> AsyncIterator[StreamEvent]:
+    def execute_stream(self, input: CompletionRequest) -> AsyncIterator[StreamEvent]:
         """Execute a completion request and yield streaming events."""
 
     def capabilities(self) -> Capabilities:

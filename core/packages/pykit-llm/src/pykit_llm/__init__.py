@@ -41,7 +41,6 @@ from pykit_llm.types import (
     ContentBlock,
     FileBlock,
     ImageBlock,
-    StreamChunk,
     ThinkingBlock,
     ToolChoice,
 )
@@ -67,7 +66,6 @@ __all__ = [
     "Provider",
     "ProviderBase",
     "ReasoningDelta",
-    "StreamChunk",
     "StreamEvent",
     "StructuredOutput",
     "SystemMessage",

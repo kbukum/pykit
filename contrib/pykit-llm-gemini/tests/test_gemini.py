@@ -6,12 +6,18 @@ import json
 
 import httpx
 import pytest
+from pykit_tool import Definition
 
 from pykit_ai import FinishReason, ToolUseBlock
 from pykit_llm import (
     CompletionRequest,
     LLMProvider,
-    StreamChunk,
+    MessageStop,
+    StreamEvent,
+    TextDelta,
+    ToolChoice,
+    ToolUseStop,
+    UsageDelta,
     system,
     user,
 )
@@ -23,24 +29,8 @@ def _mock_transport(handler):
     return httpx.MockTransport(handler)
 
 
-def _assemble_tool_calls(chunks: list[StreamChunk]) -> list[ToolUseBlock]:
-    states: dict[int, dict[str, str]] = {}
-    for chunk in chunks:
-        for tool_call in chunk.tool_calls or []:
-            state = states.setdefault(tool_call.index, {"id": "", "name": "", "input_json": ""})
-            if tool_call.id:
-                state["id"] = tool_call.id
-            if tool_call.name:
-                state["name"] = tool_call.name
-            state["input_json"] += tool_call.input_delta
-
-    tool_calls: list[ToolUseBlock] = []
-    for index in sorted(states):
-        state = states[index]
-        input_data = json.loads(state["input_json"] or "{}")
-        assert isinstance(input_data, dict)
-        tool_calls.append(ToolUseBlock(id=state["id"], name=state["name"], input=input_data))
-    return tool_calls
+def _assemble_tool_calls(events: list[StreamEvent]) -> list[ToolUseBlock]:
+    return [event.block for event in events if isinstance(event, ToolUseStop) and event.block]
 
 
 def _gemini_response(
@@ -306,16 +296,9 @@ class TestGeminiStream:
 
         provider = GeminiProvider(config, transport=_mock_transport(handler))
         try:
-            chunks: list[StreamChunk] = []
-            async for chunk in provider.stream(CompletionRequest(messages=[user("Hi")])):
-                chunks.append(chunk)
-            content_chunks = [c for c in chunks if c.content]
-            done_chunks = [c for c in chunks if c.done]
-            assert len(content_chunks) == 3
-            assert content_chunks[0].content == "Hello"
-            assert content_chunks[1].content == " world"
-            assert content_chunks[2].content == "!"
-            assert len(done_chunks) == 1
+            events = [event async for event in provider.stream(CompletionRequest(messages=[user("Hi")]))]
+            assert [e.text for e in events if isinstance(e, TextDelta)] == ["Hello", " world", "!"]
+            assert sum(isinstance(e, MessageStop) for e in events) == 1
         finally:
             await provider.close()
 
@@ -383,7 +366,7 @@ class TestGeminiStream:
             assert _assemble_tool_calls(chunks) == [
                 ToolUseBlock(id="get_weather", name="get_weather", input={"location": "NYC"})
             ]
-            assert sum(chunk.done for chunk in chunks) == 1
+            assert sum(isinstance(chunk, MessageStop) for chunk in chunks) == 1
         finally:
             await provider.close()
 
@@ -394,13 +377,9 @@ class TestGeminiStream:
 
         provider = GeminiProvider(config, transport=_mock_transport(handler))
         try:
-            chunks: list[StreamChunk] = []
-            async for chunk in provider.stream(CompletionRequest(messages=[user("Hi")])):
-                chunks.append(chunk)
-            done_chunks = [c for c in chunks if c.done]
-            assert len(done_chunks) == 1
-            assert done_chunks[0].usage is not None
-            assert done_chunks[0].usage.input_tokens + done_chunks[0].usage.output_tokens == 15
+            events = [event async for event in provider.stream(CompletionRequest(messages=[user("Hi")]))]
+            (usage,) = [e.usage for e in events if isinstance(e, UsageDelta)]
+            assert usage.input_tokens + usage.output_tokens == 15
         finally:
             await provider.close()
 
@@ -449,3 +428,27 @@ class TestGeminiResponseToolCalls:
             assert tool_call.input == {"location": "NYC"}
         finally:
             await provider.close()
+
+
+class TestGeminiToolChoice:
+    async def test_sends_function_calling_config(self):
+        seen: dict = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(json.loads(request.content))
+            return httpx.Response(200, json=_gemini_response())
+
+        provider = GeminiProvider(GeminiConfig(api_key="k"), transport=_mock_transport(handler))
+        try:
+            await provider.complete(
+                CompletionRequest(
+                    messages=[user("Hi")],
+                    tools=[Definition(name="weather", description="Look up")],
+                    tool_choice=ToolChoice.specific("weather"),
+                )
+            )
+        finally:
+            await provider.close()
+        assert seen["toolConfig"] == {
+            "functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": ["weather"]}
+        }

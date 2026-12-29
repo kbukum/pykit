@@ -8,7 +8,6 @@ from pykit_llm import (
     CompletionRequest,
     CompletionResponse,
     FinishReason,
-    StreamChunk,
     TextBlock,
     ToolChoice,
     ToolResultMessage,
@@ -18,7 +17,6 @@ from pykit_llm import (
     tool_result_msg,
     user,
 )
-from pykit_llm.types import _StreamToolCall
 
 
 class TestToolUseBlock:
@@ -134,14 +132,3 @@ class TestCompletionResponseWithTools:
     def test_stop_reason_tool_use(self):
         resp = CompletionResponse(message=assistant(""), stop_reason=FinishReason.TOOL_USE)
         assert resp.stop_reason == FinishReason.TOOL_USE
-
-
-class TestStreamChunkWithTools:
-    def test_tool_calls_field(self):
-        chunk = StreamChunk(tool_calls=[_StreamToolCall(index=1, id="1", name="f", input_delta="{}")])
-        assert len(chunk.tool_calls) == 1
-        assert chunk.tool_calls[0].name == "f"
-
-    def test_defaults(self):
-        chunk = StreamChunk()
-        assert chunk.tool_calls is None

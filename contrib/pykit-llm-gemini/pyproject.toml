@@ -7,7 +7,6 @@ requires-python = ">=3.13"
 dependencies = [
     "pykit-ai",
     "pykit-llm",
-    "pykit-httpclient",
     "pykit-embedding",
     "pykit-resilience",
     "opentelemetry-api",

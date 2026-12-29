@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from pydantic import BaseModel, ConfigDict
-
 from pykit_ai import (
     AssistantMessage,
     ContentBlock,
@@ -29,28 +27,24 @@ from pykit_ai import (
     tool_result_msg,
     user,
 )
+from pykit_llm.errors import LLMError, LLMErrorCode
 from pykit_tool import Definition
 
 ThinkingBlock = TextBlock
 
 
-class _StreamToolCall(BaseModel):
-    """Internal streaming accumulation buffer. Not part of the public API."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    index: int = 0
-    id: str = ""
-    name: str = ""
-    input_delta: str = ""
-
-
-@dataclass
+@dataclass(frozen=True)
 class ToolChoice:
-    """Tool selection policy used by compatibility request types."""
+    """Tool selection policy: ``auto``, ``none``, ``required`` or ``specific``."""
 
     mode: str = "auto"
     function: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.mode not in {"auto", "none", "required", "specific"}:
+            raise _invalid_request(f"unknown tool choice mode: {self.mode!r}")
+        if (self.mode == "specific") != bool(self.function):
+            raise _invalid_request("a function name is required for, and only for, specific tool choice")
 
     @classmethod
     def auto(cls) -> ToolChoice:
@@ -83,6 +77,14 @@ class CompletionRequest:
     tool_choice: ToolChoice | None = None
     extra: dict[str, object] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        choice = self.tool_choice
+        if choice is None or choice.mode in {"auto", "none"}:
+            return
+        names = {tool.name for tool in self.tools or []}
+        if not names or (choice.function is not None and choice.function not in names):
+            raise _invalid_request(f"tool choice {choice.mode!r} requires a matching tool")
+
 
 @dataclass
 class CompletionResponse:
@@ -102,14 +104,8 @@ class CompletionResponse:
         return self.message.text()
 
 
-@dataclass
-class StreamChunk:
-    """Legacy streaming chunk used by compatibility providers and tests."""
-
-    content: str = ""
-    done: bool = False
-    usage: Usage | None = None
-    tool_calls: list[_StreamToolCall] | None = None
+def _invalid_request(message: str) -> LLMError:
+    return LLMError(message, code=LLMErrorCode.INVALID_REQUEST)
 
 
 __all__ = [
@@ -122,7 +118,6 @@ __all__ = [
     "ImageBlock",
     "Message",
     "Model",
-    "StreamChunk",
     "SystemMessage",
     "TextBlock",
     "ThinkingBlock",
