@@ -29,7 +29,8 @@ print(result.text())
 - **`Registry.call`** validates input against the schema (raising `ToolInputError`) before sensitivity predicates run. A predicate whose value has the wrong type denies the call.
 - **`Annotations`** carries non-executable metadata only. MCP safety hints are synthesized from the envelope at the wire boundary.
 - **`@tool()`** derives input schema from a typed function signature by calling `pykit-schema`. A function with a single Pydantic model or dataclass parameter takes that type's fields as input.
-- **`Registry.call_batch(..., BatchOptions(concurrency, fail_fast))`** keeps batch policy in the caller.
+- **`Registry.call_batch(..., BatchOptions(concurrency, fail_fast, timeout))`** keeps batch policy in the caller. `timeout` bounds each call; with `fail_fast` the first failure cancels the rest.
+- Sync functions wrapped by `@tool` run in a worker thread (`asyncio.to_thread`); a timeout stops waiting but cannot stop the thread.
 - Local logging, timeout, retry, metrics, and validation middleware is intentionally not built into this package. Compose `logging` or `structlog`, `asyncio.wait_for`, `pykit-resilience`, `pykit-schema`, `pykit-security`, and `pykit-observability` at orchestration boundaries.
 
 ## Core APIs

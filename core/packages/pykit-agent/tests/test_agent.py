@@ -31,6 +31,7 @@ from pykit_llm.types import (
     CompletionResponse,
     Message,
     TextBlock,
+    ToolResultMessage,
     Usage,
     user,
 )
@@ -216,3 +217,56 @@ async def test_cancellation_propagates_promptly() -> None:
 async def _drain(agent: Agent) -> None:
     async for _event in agent.stream([user("hi")]):
         pass
+
+
+def _registry(*callables: Any) -> Registry:
+    registry = Registry()
+    for item in callables:
+        registry.register(item)
+    return registry
+
+
+@pytest.mark.asyncio
+async def test_tool_timeout_is_returned_to_the_model() -> None:
+    class HangingTool(EchoMCPTool):
+        async def call(self, ctx: Context, input_data: dict[str, Any]) -> Result:
+            await asyncio.sleep(5)
+            return Result(content="late")
+
+    provider = MockProvider([tool_call_response(), response("done")])
+    config = AgentConfig(provider=provider, tools=_registry(HangingTool()), tool_timeout_seconds=0.05)
+
+    result = await Agent(config).run([user("hi")])
+
+    assert result.stop_reason is StopReason.END_TURN
+    [tool_result] = [m for m in result.messages if isinstance(m, ToolResultMessage)]
+    assert tool_result.is_error
+    assert "timed out" in tool_result.content
+
+
+@pytest.mark.asyncio
+async def test_wall_clock_expiry_during_provider_call_is_terminal() -> None:
+    class SlowProvider(MockProvider):
+        async def complete(self, request: CompletionRequest) -> CompletionResponse:
+            await asyncio.sleep(5)
+            return response("late")
+
+    result = await Agent(AgentConfig(provider=SlowProvider([]), wall_clock_seconds=0.05)).run([user("hi")])
+
+    assert result.stop_reason is StopReason.WALL_CLOCK
+
+
+@pytest.mark.asyncio
+async def test_budget_stop_answers_every_tool_call() -> None:
+    calls = [ToolUseBlock(id=f"call-{i}", name="echo", input={"text": "ok"}) for i in (1, 2)]
+    provider = MockProvider(
+        [CompletionResponse(message=AssistantMessage(tool_calls=calls), model="mock", usage=Usage())]
+    )
+    config = AgentConfig(provider=provider, tools=_registry(EchoMCPTool()), max_tool_calls=1)
+
+    result = await Agent(config).run([user("hi")])
+
+    assert result.stop_reason is StopReason.MAX_TOOL_CALLS
+    assert result.turn_count == 1
+    answered = [m.tool_use_id for m in result.messages if isinstance(m, ToolResultMessage)]
+    assert answered == ["call-1", "call-2"]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import logging
 import threading
 from dataclasses import dataclass
 
@@ -31,13 +32,19 @@ from pykit_tool.tool import ToolExecutionError, ToolInputError
 
 JsonObject = dict[str, JsonValue]
 
+_logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class BatchOptions:
-    """Caller-owned batch execution policy."""
+    """Caller-owned batch execution policy.
+
+    ``timeout`` bounds each call, not the whole batch.
+    """
 
     concurrency: int = 1
     fail_fast: bool = False
+    timeout: float | None = None
 
 
 class SensitivityDeniedError(RuntimeError):
@@ -46,6 +53,16 @@ class SensitivityDeniedError(RuntimeError):
 
 class HumanApprovalDeniedError(RuntimeError):
     """Raised when a human approver refuses an escalated invocation."""
+
+
+def _failure_message(tool_name: str, exc: Exception) -> str:
+    """Return the model-facing text for a failed batch call."""
+    if isinstance(exc, TimeoutError):
+        return f"tool {tool_name!r} timed out"
+    if isinstance(exc, (SensitivityDeniedError, HumanApprovalDeniedError, ToolExecutionError)):
+        return str(exc)
+    _logger.error("tool %r raised", tool_name, exc_info=exc)
+    return f"tool {tool_name!r} failed"
 
 
 class Registry:
@@ -194,7 +211,12 @@ class Registry:
         ctx: Context,
         options: BatchOptions | None = None,
     ) -> builtins.list[Result]:
-        """Execute calls with caller-supplied concurrency and fail-fast policy."""
+        """Execute calls with caller-supplied concurrency and fail-fast policy.
+
+        Without ``fail_fast`` every call gets a result; failures and timeouts
+        become error results. With ``fail_fast`` the first failure is raised and
+        the remaining calls are cancelled.
+        """
         opts = options or BatchOptions()
         if opts.concurrency < 1:
             msg = "batch concurrency must be >= 1"
@@ -204,22 +226,24 @@ class Registry:
 
         async def _run(index: int, tool_name: str, input_data: JsonObject) -> None:
             async with semaphore:
-                try:
-                    results[index] = await self.call(tool_name, ctx, input_data)
-                except KeyError:
-                    if opts.fail_fast:
-                        raise
+                if not opts.fail_fast and tool_name not in self:
                     results[index] = error_result(f"tool not found: {tool_name!r}")
-                except (SensitivityDeniedError, HumanApprovalDeniedError) as exc:
+                    return
+                try:
+                    async with asyncio.timeout(opts.timeout):
+                        results[index] = await self.call(tool_name, ctx, input_data)
+                except Exception as exc:
                     if opts.fail_fast:
                         raise
-                    results[index] = error_result(str(exc))
-                except ToolExecutionError as exc:
-                    if opts.fail_fast:
-                        raise
-                    results[index] = error_result(str(exc))
+                    results[index] = error_result(_failure_message(tool_name, exc))
 
-        await asyncio.gather(*(_run(i, n, inp) for i, (n, inp) in enumerate(calls)))
+        tasks = [asyncio.create_task(_run(i, n, inp)) for i, (n, inp) in enumerate(calls)]
+        try:
+            await asyncio.gather(*tasks)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         return [r if r is not None else error_result("tool call did not complete") for r in results]
 
     def __len__(self) -> int:

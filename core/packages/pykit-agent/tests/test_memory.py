@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from pykit_agent.memory import InMemoryStore, Memory, SlidingWindowMemory
-from pykit_llm.types import Message, user
+from pykit_ai import ToolUseBlock
+from pykit_llm.types import AssistantMessage, Message, tool_result_msg, user
 
 
 class TestInMemoryStore:
@@ -127,3 +130,23 @@ class TestSlidingWindowMemory:
         store = InMemoryStore()
         window = SlidingWindowMemory(store, max_messages=5)
         assert isinstance(window, Memory)
+
+    async def test_concurrent_appends_keep_every_message(self) -> None:
+        delays = [0.02]
+
+        class SlowFirstLoad(InMemoryStore):
+            async def load(self, session_id: str) -> list[Message]:
+                messages = await super().load(session_id)
+                await asyncio.sleep(delays.pop() if delays else 0)
+                return messages
+
+        window = SlidingWindowMemory(SlowFirstLoad(), max_messages=2)
+        await window.save("s1", [user("a"), user("b")])
+        await asyncio.gather(window.append("s1", [user("c")]), window.append("s1", [user("d")]))
+        assert await window.load("s1") == [user("c"), user("d")]
+
+    async def test_window_never_starts_with_an_orphaned_tool_result(self) -> None:
+        window = SlidingWindowMemory(InMemoryStore(), max_messages=2)
+        call = AssistantMessage(tool_calls=[ToolUseBlock(id="c1", name="t", input={})])
+        await window.save("s1", [user("a"), call, tool_result_msg("c1", "ok"), user("b")])
+        assert await window.load("s1") == [user("b")]

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from pykit_ai import StreamEvent, Usage
-from pykit_llm.types import AssistantMessage, Message
+from pykit_llm.types import AssistantMessage, Message, ToolResultMessage
 
 
 class StopReason(enum.StrEnum):
@@ -71,6 +71,15 @@ class ContextStrategy(Protocol):
         """Return a compacted message list that fits within ``max_tokens``."""
 
 
+def window_messages(messages: list[Message], limit: int) -> list[Message]:
+    """Return at most ``limit`` trailing messages without orphaned tool results."""
+    window = messages[-limit:] if len(messages) > limit else list(messages)
+    start = 0
+    while start < len(window) and isinstance(window[start], ToolResultMessage):
+        start += 1
+    return window[start:]
+
+
 class FailStrategy:
     """Context strategy that raises on overflow."""
 
@@ -85,6 +94,4 @@ class TruncateStrategy:
     keep_last: int = 10
 
     def compact(self, messages: list[Message], max_tokens: int) -> list[Message]:
-        if len(messages) > self.keep_last:
-            return messages[-self.keep_last :]
-        return messages
+        return window_messages(messages, self.keep_last)

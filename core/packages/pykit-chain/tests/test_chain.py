@@ -162,6 +162,25 @@ class TestCancellation:
             assert step.status == StepStatus.CANCELLED
             assert step.error == "chain cancelled"
 
+    @pytest.mark.asyncio
+    async def test_task_cancellation_cleans_up_completed_steps(self) -> None:
+        tracker = CleanupTracker(id="step-1")
+        started = asyncio.Event()
+
+        class _Hang(IncrementOp):
+            async def execute(self, input: Any, progress: Any) -> Any:
+                started.set()
+                await asyncio.sleep(5)
+
+        chain = ChainBuilder().step(tracker).step(_Hang(id="step-2")).build()
+        task = asyncio.create_task(chain.execute(0))
+        await started.wait()
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert tracker.cleaned
+
 
 class TestContinueAfterFailure:
     @pytest.mark.asyncio

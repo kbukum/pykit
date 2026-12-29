@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import threading
+from typing import Any
 
 import pytest
 
+from pykit_schema import ValidationResult
 from pykit_tool import (
     Annotations,
     BatchOptions,
@@ -17,6 +20,7 @@ from pykit_tool import (
     NetworkPolicy,
     NetworkRule,
     Registry,
+    Result,
     Safety,
     SensitiveMatcher,
     SensitivePredicate,
@@ -105,3 +109,88 @@ def test_chain_without_local_policy_middleware() -> None:
 
     combined = chain(identity)
     assert callable(combined)
+
+
+class _BrokenTool:
+    """A Callable that lets a raw exception escape."""
+
+    definition = Definition(name="broken", description="Raise")
+
+    def validate(self, input_data: dict[str, Any]) -> ValidationResult:
+        return ValidationResult(valid=True)
+
+    async def call(self, ctx: Context, input_data: dict[str, Any]) -> Result:
+        raise KeyError("internal-secret")
+
+
+def _batch_registry() -> tuple[Registry, list[str]]:
+    finished: list[str] = []
+
+    @tool(description="Wait")
+    async def slow(n: int) -> int:
+        await asyncio.sleep(0.1)
+        finished.append("slow")
+        return n
+
+    registry = Registry()
+    registry.register(_BrokenTool())
+    registry.register(slow.as_callable())
+    return registry, finished
+
+
+@pytest.mark.asyncio
+async def test_call_batch_answers_every_call_when_a_tool_crashes() -> None:
+    registry, _ = _batch_registry()
+
+    results = await registry.call_batch(
+        [("broken", {"n": 1}), ("slow", {"n": 2})], Context(), BatchOptions(concurrency=2)
+    )
+
+    assert [r.is_error for r in results] == [True, False]
+    assert "not found" not in results[0].content
+    assert "internal-secret" not in results[0].content
+
+
+@pytest.mark.asyncio
+async def test_call_batch_fail_fast_cancels_siblings() -> None:
+    registry, finished = _batch_registry()
+
+    with pytest.raises(KeyError):
+        await registry.call_batch(
+            [("broken", {"n": 1}), ("slow", {"n": 2})],
+            Context(),
+            BatchOptions(concurrency=2, fail_fast=True),
+        )
+    await asyncio.sleep(0.2)
+
+    assert finished == []
+
+
+@pytest.mark.asyncio
+async def test_call_batch_times_out_each_call_separately() -> None:
+    registry, finished = _batch_registry()
+
+    results = await registry.call_batch(
+        [("slow", {"n": 1}), ("slow", {"n": 2})],
+        Context(),
+        BatchOptions(concurrency=1, timeout=0.02),
+    )
+
+    assert [r.is_error for r in results] == [True, True]
+    assert finished == []
+
+
+@pytest.mark.asyncio
+async def test_sync_tools_do_not_block_the_event_loop() -> None:
+    release = threading.Event()
+
+    @tool(description="Block")
+    def blocking(n: int) -> bool:
+        return release.wait(timeout=1.0)
+
+    async def unblock() -> None:
+        release.set()
+
+    result, _ = await asyncio.gather(blocking.as_callable().call(Context(), {"n": 1}), unblock())
+
+    assert result.output is True
