@@ -6,16 +6,6 @@ This document explains how the pykit project makes decisions and assigns respons
 
 pykit is **pre-stable** (`v0.x`). Backward compatibility is **not** guaranteed between `v0.x` releases. Breaking changes are acceptable when they lead to a cleaner long-term design. See [CHANGELOG.md](CHANGELOG.md) for the release history.
 
-## Sibling-parity contract
-
-pykit is part of a sibling trio that intentionally mirrors module structure, naming, and patterns:
-
-- [`kbukum/gokit`](https://github.com/kbukum/gokit) — Go
-- [`kbukum/rskit`](https://github.com/kbukum/rskit) — Rust
-- [`kbukum/pykit`](https://github.com/kbukum/pykit) — Python
-
-When a public abstraction such as `AppError`, `Component`, `Provider`, `Pipeline`, lifecycle hooks, error codes, or configuration semantics changes in one sibling, the same change should be evaluated for the other two. Drift is treated as a finding and tracked in cross-sibling issues.
-
 ## Roles
 
 ### Contributors
@@ -47,7 +37,7 @@ If maintainers disagree, the proposal is deferred until consensus is reached or 
 
 ## Release process
 
-Releases are cut by maintainers following [docs/RELEASING.md](docs/RELEASING.md). Each release must include a `CHANGELOG.md` entry in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. CI enforces the single `[Unreleased]` heading invariant.
+Releases are cut by maintainers following [docs/RELEASING.md](docs/RELEASING.md). Each release must include a `CHANGELOG.md` entry in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## Security issues
 

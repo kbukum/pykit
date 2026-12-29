@@ -1,23 +1,18 @@
 # pykit skills
 
-Apply the [repository baseline](../copilot-instructions.md). Each skill is the canonical procedure for this repository.
-
-Skill names/descriptions are discovery context; bodies load on activation; references load only when their task applies. Do not preload the catalog or recursively follow links. Review directly by default; independent agents require the user's request. Routing to a skill is not delegation to another agent.
+Each skill is the procedure for one task; the [entry point](../copilot-instructions.md) holds the rules.
 
 | Skill | Use when |
 | --- | --- |
-| [apply-plan](apply-plan/SKILL.md) | Implement an existing plan in dependency order, completing and validating each step. |
-| [apply-step](apply-step/SKILL.md) | Implement one plan step test-first, validate its acceptance criteria, and record progress. |
-| [commit](commit/SKILL.md) | Commit the authorized staged change with a concise Conventional Commit message; only when asked. |
-| [create-branch](create-branch/SKILL.md) | Create a change-named kbukum/ branch from an up-to-date main when starting new work. |
-| [create-plan](create-plan/SKILL.md) | Write or revise a high-level implementation plan with dependencies and acceptance criteria. |
-| [create-pr](create-pr/SKILL.md) | Open a draft pull request using the repository template; only when explicitly asked. |
-| [fix-reviews](fix-reviews/SKILL.md) | Evaluate PR review comments and fix valid patterns across the affected change; only when asked. |
-| [new-backend](new-backend/SKILL.md) | Add an opt-in, config-selected backend implementing the owning module's typed contract. |
-| [new-package](new-package/SKILL.md) | Add a package with the repository's generator/layout, dependency boundaries, and validation. |
-| [parity](parity/SKILL.md) | Align a capability with sibling kits while preserving idiomatic APIs and tracking deliberate gaps. |
-| [release](release/SKILL.md) | Prepare or publish a release through the repository's version, validation, and supply-chain gates. |
-| [review](review/SKILL.md) | Review a diff, package, or tree for architecture, correctness, security, tests, and documentation. |
-| [validate](validate/SKILL.md) | Run the repository's build, test, lint, and documentation gates scoped to the change. |
-
-Preserve worktree/index state. Planning or review does not authorize source changes; Git mutations/publication require the corresponding authorization. Alternate command/agent entry points route here; edit procedures in the canonical skill, not duplicated copies. Keep descriptions short, requirements explicit, and links valid.
+| [apply-plan](apply-plan/SKILL.md) | Implement an existing plan in dependency order. |
+| [apply-step](apply-step/SKILL.md) | Implement and verify one plan step. |
+| [commit](commit/SKILL.md) | Commit an authorized change. |
+| [create-branch](create-branch/SKILL.md) | Start new work on a change-named branch. |
+| [create-plan](create-plan/SKILL.md) | Write or revise an implementation plan. |
+| [create-pr](create-pr/SKILL.md) | Open a draft pull request. |
+| [fix-reviews](fix-reviews/SKILL.md) | Address pull request review comments. |
+| [new-backend](new-backend/SKILL.md) | Add an adapter for an external system. |
+| [new-package](new-package/SKILL.md) | Add a package. |
+| [release](release/SKILL.md) | Prepare or publish a release. |
+| [review](review/SKILL.md) | Review a change or part of the tree. |
+| [validate](validate/SKILL.md) | Run the gates for a change. |

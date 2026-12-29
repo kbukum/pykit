@@ -4,11 +4,7 @@ Run background jobs with bounded concurrency, typed lifecycle events, queue poli
 
 ## Installation
 
-```bash
-pip install pykit-worker
-# or
-uv add pykit-worker
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

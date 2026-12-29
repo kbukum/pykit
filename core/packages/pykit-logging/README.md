@@ -14,12 +14,7 @@ Production-ready structured logging built on [structlog](https://www.structlog.o
 
 ## Installation
 
-```bash
-pip install pykit-logging
-
-# With OTLP export support
-pip install pykit-logging[otlp]
-```
+See [Install](../../../README.md#install). Add the `otlp` extra for OTLP export.
 
 The `[otlp]` extra installs `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-grpc`, and `opentelemetry-exporter-otlp-proto-http`.
 
@@ -143,7 +138,7 @@ masking = MaskingConfig(
     field_names=("my_internal_token", "employee_id"),
     value_patterns=(r"MYSVC_[A-Za-z0-9]{32}",),
 )
-setup_logging(masking=masking, ...)
+setup_logging(masking=masking)
 ```
 
 ## Sampling
@@ -159,7 +154,7 @@ sampling = SamplingConfig(
     initial_rate=100,      # allow first 100/sec per level
     thereafter_rate=10,    # then keep every 10th
 )
-setup_logging(sampling=sampling, ...)
+setup_logging(sampling=sampling)
 ```
 
 > **When to use:** Enable sampling on hot-path services producing thousands of log lines per second. Leave disabled for low-volume services or during debugging.
@@ -214,16 +209,7 @@ shutdown_logging()
 
 ### Dependencies
 
-OTLP requires optional packages. Install them with:
-
-```bash
-pip install pykit-logging[otlp]
-
-# Or manually:
-pip install opentelemetry-sdk \
-    opentelemetry-exporter-otlp-proto-grpc \
-    opentelemetry-exporter-otlp-proto-http
-```
+OTLP needs the `otlp` extra (see [Install](../../../README.md#install)), which adds `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-grpc` and `opentelemetry-exporter-otlp-proto-http`.
 
 If the OTel packages are not installed and OTLP is enabled, a clear `ImportError` is raised with installation instructions.
 

@@ -49,15 +49,14 @@ class QdrantConfig:
 class QdrantVectorStore:
     """Qdrant-backed vector store.
 
-    Requires ``qdrant-client`` to be installed
-    (``pip install pykit-vectorstore-qdrant``).
+    Requires ``qdrant-client``, a dependency of ``pykit-vectorstore-qdrant``.
     """
 
     def __init__(self, config: QdrantConfig | None = None) -> None:
         if not _HAS_QDRANT:
             raise ImportError(
                 "qdrant-client is required for QdrantVectorStore. "
-                "Install with: pip install pykit-vectorstore-qdrant"
+                "Install the pykit-vectorstore-qdrant package"
             )
         cfg = config or QdrantConfig()
         self._metric = cfg.metric

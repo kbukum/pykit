@@ -46,7 +46,7 @@ def demo_di() -> None:
     # Register a factory that depends on the config
     container.register(
         "user_service",
-        lambda: UserService(container.resolve("db_config")),
+        lambda: UserService(container.resolve("db_config", DBConfig)),
     )
 
     svc = container.resolve("user_service", UserService)
@@ -55,7 +55,7 @@ def demo_di() -> None:
 
     # Lazy registration — factory runs only on first resolve
     container.register_lazy("heavy_model", lambda: {"weights": [0.1] * 1000})
-    print(f"  Lazy resolved: type={type(container.resolve('heavy_model')).__name__}")
+    print(f"  Lazy resolved: type={type(container.resolve('heavy_model', dict)).__name__}")
 
 
 # ---------------------------------------------------------------------------

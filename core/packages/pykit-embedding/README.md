@@ -4,9 +4,7 @@ Canonical embedding abstractions with multimodal inputs, model echo, usage accou
 
 ## Installation
 
-```bash
-uv add pykit-embedding
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

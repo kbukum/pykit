@@ -5,15 +5,7 @@ helpers, transaction rollback/cancellation behavior, tenant scoping, and compone
 
 ## Installation
 
-```bash
-pip install pykit-database
-pip install 'pykit-database[sqlite]'    # aiosqlite driver
-pip install 'pykit-database[postgres]'  # asyncpg driver
-
-uv add pykit-database
-uv add 'pykit-database[sqlite]'    # aiosqlite driver
-uv add 'pykit-database[postgres]'  # asyncpg driver
-```
+See [Install](../../../README.md#install). Add the `sqlite` (aiosqlite) or `postgres` (asyncpg) extra for a driver.
 
 ## Quick Start
 

@@ -4,11 +4,7 @@ Define, validate, register, and execute tools with explicit permission envelopes
 
 ## Installation
 
-```bash
-pip install pykit-tool
-# or
-uv add pykit-tool
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

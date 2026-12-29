@@ -6,11 +6,7 @@ Load, validate, and register skill packs built from manifests, bodies, and verif
 
 ## Installation
 
-```bash
-pip install pykit-skill
-# or
-uv add pykit-skill
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

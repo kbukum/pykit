@@ -16,7 +16,7 @@ consumers should pin per package.
 While the project is in `0.x.y`:
 
 - **MINOR** (`0.X.0`) bumps **may** contain breaking API changes. Every break
-  is documented in `CHANGELOG.md` under `### Changed (Breaking API Changes)`
+  is documented in `CHANGELOG.md` under `### Breaking Changes`
   for the affected package.
 - **PATCH** (`0.x.Y`) bumps are bug fixes, performance improvements, internal
   refactors, and **non-breaking** additions. PATCH releases never break the

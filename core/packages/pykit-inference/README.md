@@ -58,9 +58,7 @@ Backends register explicitly with a caller-owned `Registry`; there is no module-
 
 ## Installation
 
-```bash
-uv add pykit-inference
-```
+See [Install](../../../README.md#install).
 
 Install standalone adapter packages such as `pykit-inference-triton`, `pykit-inference-vllm`, and `pykit-inference-tgi` for runtime-specific integrations.
 Use `pykit-llm` for chat completion, tool-calling, and chat streaming providers.

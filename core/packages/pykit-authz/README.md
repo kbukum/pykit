@@ -4,11 +4,7 @@ Default-deny RBAC + ABAC authorization with wildcard matching and gRPC status in
 
 ## Installation
 
-```bash
-pip install pykit-authz
-# or
-uv add pykit-authz
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

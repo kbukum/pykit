@@ -4,11 +4,7 @@ Service discovery and load balancing with pluggable providers, multiple balancin
 
 ## Installation
 
-```bash
-pip install pykit-discovery
-# or
-uv add pykit-discovery
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

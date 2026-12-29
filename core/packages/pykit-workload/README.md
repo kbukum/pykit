@@ -4,11 +4,7 @@ Describe and manage container-style workloads through a provider registry and ty
 
 ## Installation
 
-```bash
-pip install pykit-workload
-# or
-uv add pykit-workload
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

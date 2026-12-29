@@ -4,13 +4,7 @@ Store and search embeddings through a vector API with an in-memory default, tena
 
 ## Installation
 
-```bash
-pip install pykit-vectorstore
-pip install pykit-vectorstore-qdrant  # optional Qdrant adapter
-
-uv add pykit-vectorstore
-uv add pykit-vectorstore-qdrant  # optional Qdrant adapter
-```
+See [Install](../../../README.md#install). The Qdrant adapter is the separate `pykit-vectorstore-qdrant` package.
 
 ## Quick start
 
@@ -18,7 +12,7 @@ uv add pykit-vectorstore-qdrant  # optional Qdrant adapter
 from pykit_vectorstore import InMemoryVectorStore, PointPayload, SearchFilter
 
 store = InMemoryVectorStore()
-await store.ensure_collection("docs", dimensions=384, metric="cosine")
+await store.ensure_collection("docs", dimensions=3, metric="cosine")
 await store.upsert(
     "docs",
     id="doc-1",

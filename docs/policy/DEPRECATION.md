@@ -24,16 +24,16 @@ We never remove a deprecated API in a PATCH or MINOR release after `1.0.0`.
 
 Every deprecated symbol carries:
 
-1. A `@typing_extensions.deprecated(...)` decorator (PEP 702) — recognised
+1. A `@warnings.deprecated(...)` decorator (PEP 702) — recognised
    by `mypy`, `pyright`, IDEs, and emitted as a runtime
    `DeprecationWarning`.
 2. A `.. deprecated:: X.Y.Z` directive in the docstring (Sphinx-aware).
 3. The replacement (or `no replacement, will be removed in vX.Y.Z`).
 
 ```python
-from typing_extensions import deprecated
+from warnings import deprecated
 
-@deprecated("since v1.2.0; use pykit_auth.NewVerifier which threads context. "
+@deprecated("since v1.2.0; use pykit_auth.new_verifier. "
             "Will be removed in v2.0.0.")
 def new_auth_checker(cfg: Config) -> Checker:
     """Create an auth checker.

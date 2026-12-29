@@ -4,9 +4,7 @@ Once messaging components are expressed as providers (Sink, Stream),
 they compose naturally with all other kit patterns that accept providers:
 DAG, Worker, Pipeline, etc.
 
-Install provider bridge dependencies with::
-
-    pip install pykit-messaging[bridges]
+Provider bridge dependencies come with the ``pykit-messaging[bridges]`` extra.
 """
 
 from __future__ import annotations

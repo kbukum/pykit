@@ -4,11 +4,7 @@ Redis backend for `pykit-cache`.
 
 ## Installation
 
-```bash
-uv add pykit-cache-redis
-# or
-pip install pykit-cache-redis
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

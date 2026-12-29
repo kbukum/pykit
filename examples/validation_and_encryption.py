@@ -37,7 +37,7 @@ def demo_validation() -> None:
             Validator()
             .required("email", "")
             .min_length("password", "abc", 8)
-            .range_check("age", 150, 0, 120)
+            .in_range("age", 150, 0, 120)
             .validate()
         )
     except InvalidInputError as exc:
@@ -68,11 +68,11 @@ def demo_encryption() -> None:
     print(f"Decrypted : {decrypted}")
     assert decrypted == plaintext, "round-trip failed!"
 
-    # Fernet alternative
-    fernet = new_encryptor(key, Algorithm.FERNET)
-    ct = fernet.encrypt("hello fernet")
-    print(f"Fernet CT : {ct[:40]}…")
-    print(f"Fernet PT : {fernet.decrypt(ct)}")
+    # ChaCha20-Poly1305 alternative
+    chacha = new_encryptor(key, Algorithm.CHACHA20)
+    ct = chacha.encrypt("hello chacha")
+    print(f"ChaCha CT : {ct[:40]}…")
+    print(f"ChaCha PT : {chacha.decrypt(ct)}")
 
 
 if __name__ == "__main__":

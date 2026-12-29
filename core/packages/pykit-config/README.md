@@ -4,11 +4,7 @@ Configuration framework with TOML file loading, environment variable overrides, 
 
 ## Installation
 
-```bash
-pip install pykit-config
-# or
-uv add pykit-config
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

@@ -41,15 +41,6 @@ body:
       label: Alternatives considered
       description: What other approaches did you consider, and why did you reject them?
 
-  - type: textarea
-    id: sibling
-    attributes:
-      label: Sibling parity
-      description: |
-        pykit mirrors [gokit](https://github.com/kbukum/gokit) and
-        [rskit](https://github.com/kbukum/rskit). Does this feature already
-        exist in either sibling? Should it?
-
   - type: checkboxes
     id: terms
     attributes:

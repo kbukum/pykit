@@ -4,11 +4,7 @@ Resilience patterns for async Python: circuit breaker, retry with backoff, bulkh
 
 ## Installation
 
-```bash
-pip install pykit-resilience
-# or
-uv add pykit-resilience
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

@@ -4,11 +4,7 @@ Async application bootstrap with lifecycle management, component integration, an
 
 ## Installation
 
-```bash
-pip install pykit-bootstrap
-# or
-uv add pykit-bootstrap
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

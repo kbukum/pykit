@@ -4,11 +4,7 @@ OpenTelemetry tracing/metrics integration with service health monitoring and ope
 
 ## Installation
 
-```bash
-pip install pykit-observability
-# or
-uv add pykit-observability
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

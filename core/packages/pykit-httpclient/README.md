@@ -4,11 +4,7 @@ Async HTTP client with authentication, bounded redirects, resilience policy inte
 
 ## Installation
 
-```bash
-pip install pykit-httpclient
-# or
-uv add pykit-httpclient
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

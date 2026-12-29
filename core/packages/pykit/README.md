@@ -4,11 +4,7 @@ Install one facade package to get every core pykit dependency and a lazy import 
 
 ## Installation
 
-```bash
-pip install pykit
-# or
-uv add pykit
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

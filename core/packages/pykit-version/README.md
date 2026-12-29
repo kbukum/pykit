@@ -4,11 +4,7 @@ Collect package, git, build, and Python runtime metadata into a small version-re
 
 ## Installation
 
-```bash
-pip install pykit-version
-# or
-uv add pykit-version
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

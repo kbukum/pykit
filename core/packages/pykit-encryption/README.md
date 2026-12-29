@@ -4,11 +4,7 @@ Symmetric encryption utilities with AES-256-GCM and ChaCha20-Poly1305 backends.
 
 ## Installation
 
-```bash
-pip install pykit-encryption
-# or
-uv add pykit-encryption
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

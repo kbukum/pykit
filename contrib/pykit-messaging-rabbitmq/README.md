@@ -4,11 +4,7 @@ RabbitMQ adapter package for `pykit-messaging`.
 
 ## Installation
 
-```bash
-uv add pykit-messaging-rabbitmq
-# or
-pip install pykit-messaging-rabbitmq
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

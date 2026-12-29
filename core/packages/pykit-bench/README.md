@@ -4,53 +4,45 @@ Generic accuracy benchmarking framework for ML model evaluation with pluggable m
 
 ## Installation
 
-```bash
-pip install pykit-bench
-# or
-uv add pykit-bench
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 
 ```python
+import io
 from pathlib import Path
-from pykit_bench import (
-    BenchRunner, BranchSpec, DatasetLoader, Label,
-    compute_metrics, MarkdownReporter,
+
+from pykit_bench import BenchRunner, EvaluatorFunc, GenericDatasetLoader, Prediction, RunOptions
+from pykit_bench.metric import MetricSuite, binary_classification
+from pykit_bench.report_gen import MarkdownReporter
+
+
+async def classify(data: bytes) -> Prediction[str]:
+    return Prediction(label="positive", score=0.9)  # call your model here
+
+
+# tests/dataset/manifest.json lists the labeled samples
+loader = GenericDatasetLoader(Path("tests/dataset"), mapper=str)
+
+runner = (
+    BenchRunner[str]()
+    .register("model_v1", EvaluatorFunc("model_v1", classify), tier=1)
+    .with_metrics(MetricSuite([binary_classification("positive")]))
 )
+result = await runner.run(loader, RunOptions(tag="nightly"))
 
-# Load a labeled test dataset
-loader = DatasetLoader(Path("tests/dataset"))
-
-# Register evaluation branches
-runner = BenchRunner(loader, positive_label=Label.POSITIVE)
-runner.register_branch("model_v1", my_model_fn, tier=1)
-
-# Run benchmark and print report
-result = await runner.run(tag="nightly", threshold=0.5)
-runner.report(result, format="markdown")
-
-# Or compute metrics directly
-metrics = compute_metrics(
-    scores=[0.9, 0.1, 0.8, 0.3],
-    labels=[True, False, True, False],
-    threshold=0.5,
-)
-print(f"F1: {metrics.f1:.3f}, Accuracy: {metrics.accuracy:.3f}")
+report = io.StringIO()
+MarkdownReporter().generate(report, result)
+print(report.getvalue())
 ```
 
 ## Key Components
 
-- **BenchRunner** — Orchestrates evaluation branches against a labeled dataset with async execution
-- **DatasetLoader / DatasetManifest / Sample** — Load and validate test datasets from manifest.json + files on disk
-- **compute_metrics()** — Compute precision, recall, F1, accuracy at a threshold
-- **threshold_sweep()** — Evaluate metrics across multiple thresholds
-- **per_branch_metrics()** — Compare multiple model branches at a given threshold
-- **ConfusionMatrix / ThresholdMetrics** — Result types for binary classification metrics
-- **Metric[L] Protocol** — Pluggable metric interface with built-in classification, probability, regression, matching, and ranking metrics
-- **MarkdownReporter / JsonReporter** — Report generation in Markdown and JSON formats
-- **RunStorage / RunComparator** — Persist and compare benchmark runs over time
-- **BranchSpec / SampleResult / RunResult / RunSummary** — Configuration and result data types
+- **BenchRunner** — Runs registered evaluator branches against a labeled dataset with bounded concurrency
+- **GenericDatasetLoader / DatasetManifest / Sample** — Load and validate datasets from `manifest.json` and files on disk
+- **pykit_bench.metric** — Classification, probability, regression, matching, and ranking metrics behind the `Metric[L]` protocol
+- **pykit_bench.report_gen** — Markdown, JSON, CSV, JUnit, table, and Vega-Lite reporters
+- **FileRunStorage / BenchRunComparator** — Persist and compare runs over time
 
 ## Dependencies
 

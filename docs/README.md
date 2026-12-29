@@ -1,29 +1,14 @@
-# pykit Documentation
+# pykit documentation
 
-## Quick Links
-
-| Document | Description |
-| ---------- | ------------- |
-| [Getting Started](getting-started.md) | Installation and quickstart guide |
-| [Architecture](architecture.md) | Layer model and design principles |
-| [Package Catalog](PACKAGES.md) | All 55 packages with descriptions |
-| [Security Model](security-model.md) | Auth, authz, security, and encryption threat model |
-| [Releasing](RELEASING.md) | Release process for maintainers |
-| [Versioning](VERSIONING.md) | Workspace versioning guide |
-| [Examples](EXAMPLES.md) | Code examples |
-
-## Policies
-
-| Document | Description |
+| Document | Content |
 | --- | --- |
-| [Semantic Versioning](policy/SEMVER.md) | Versioning policy (PEP 440 aware) |
-| [Deprecation](policy/DEPRECATION.md) | Deprecation lifecycle |
-
-## Architecture Decision Records
-
-| ADR | Title | Status |
-| --- | --- | --- |
-| [0000](adr/0000-template.md) | Template | — |
-| [0001](adr/0001-layered-package-architecture.md) | Layered Package Architecture | Accepted |
-
-The current package layering summary lives in [Architecture](architecture.md).
+| [README](../README.md) | Install and quickstart |
+| [Package catalog](PACKAGES.md) | Every package |
+| [Module index](MODULE-INDEX.md) | Packages by domain (generated) |
+| [Integration patterns](../INTEGRATION.md) | Combining packages |
+| [Architecture](architecture.md) | Layers and boundaries |
+| [Decisions](adr/README.md) | Architecture decision records |
+| [Security model](security-model.md) | Auth, authorization, transport and encryption |
+| [Releasing](RELEASING.md) | Release procedure |
+| [Versioning](VERSIONING.md) · [SemVer](policy/SEMVER.md) · [Deprecation](policy/DEPRECATION.md) | Compatibility |
+| [Branch protection](branch-protection.md) | Recommended repository settings |

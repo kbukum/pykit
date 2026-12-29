@@ -5,13 +5,7 @@ lifecycle, and a generic typed JSON store.
 
 ## Installation
 
-```bash
-pip install pykit-cache
-pip install pykit-cache-redis  # optional Redis adapter
-
-uv add pykit-cache
-uv add pykit-cache-redis  # optional Redis adapter
-```
+See [Install](../../../README.md#install). The Redis adapter is the separate `pykit-cache-redis` package.
 
 ## Quick Start
 

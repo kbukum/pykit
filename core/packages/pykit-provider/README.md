@@ -4,11 +4,7 @@ Provider protocols for the four async interaction patterns: request-response, st
 
 ## Installation
 
-```bash
-pip install pykit-provider
-# or
-uv add pykit-provider
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

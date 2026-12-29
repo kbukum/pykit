@@ -89,11 +89,12 @@ class Container:
         mode: RegistrationMode = RegistrationMode.EAGER,
     ) -> None:
         """Register a factory under *name* with the given *mode*."""
+        reg = _Registration(name, factory, mode)
+        if mode == RegistrationMode.EAGER:
+            # Outside the lock: the factory may resolve its own dependencies.
+            reg.instance = factory()
+            reg.initialized = True
         with self._lock:
-            reg = _Registration(name, factory, mode)
-            if mode == RegistrationMode.EAGER:
-                reg.instance = factory()
-                reg.initialized = True
             self._registrations[name] = reg
 
     def register_instance(self, name: str, instance: object) -> None:

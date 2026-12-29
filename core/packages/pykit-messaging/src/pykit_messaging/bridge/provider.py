@@ -13,7 +13,7 @@ try:
 except ImportError as _err:
     raise ImportError(
         "pykit-provider is required for pykit_messaging.bridge.provider — "
-        "install with: pip install pykit-messaging[bridges]"
+        "install the pykit-messaging[bridges] extra"
     ) from _err
 
 

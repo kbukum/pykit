@@ -4,11 +4,7 @@ Bootstrap gRPC servers and compose HTTP middleware with health, tracing, metrics
 
 ## Installation
 
-```bash
-pip install pykit-server
-# or
-uv add pykit-server
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

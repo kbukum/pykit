@@ -4,13 +4,7 @@ Store and retrieve objects through an async registry-backed API with a local def
 
 ## Installation
 
-```bash
-pip install pykit-storage
-pip install pykit-storage-s3  # optional S3 adapter
-
-uv add pykit-storage
-uv add pykit-storage-s3  # optional S3 adapter
-```
+See [Install](../../../README.md#install). The S3 adapter is the separate `pykit-storage-s3` package.
 
 ## Quick start
 

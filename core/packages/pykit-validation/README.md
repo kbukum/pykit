@@ -4,11 +4,7 @@ Validate fields and Pydantic models with structured errors that map cleanly into
 
 ## Installation
 
-```bash
-pip install pykit-validation
-# or
-uv add pykit-validation
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

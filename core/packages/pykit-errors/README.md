@@ -4,11 +4,7 @@ Standard error types with error codes, fluent builders, RFC 9457 responses, and 
 
 ## Installation
 
-```bash
-pip install pykit-errors
-# or
-uv add pykit-errors
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

@@ -4,11 +4,7 @@ Async DAG execution engine with topological sorting, concurrent node execution, 
 
 ## Installation
 
-```bash
-pip install pykit-dag
-# or
-uv add pykit-dag
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

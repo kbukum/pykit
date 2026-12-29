@@ -4,11 +4,7 @@ S3 backend for `pykit-storage`.
 
 ## Installation
 
-```bash
-uv add pykit-storage-s3
-# or
-pip install pykit-storage-s3
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

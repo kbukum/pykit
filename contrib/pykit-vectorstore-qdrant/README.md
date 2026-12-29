@@ -4,11 +4,7 @@ Qdrant backend for `pykit-vectorstore`.
 
 ## Installation
 
-```bash
-uv add pykit-vectorstore-qdrant
-# or
-pip install pykit-vectorstore-qdrant
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 
