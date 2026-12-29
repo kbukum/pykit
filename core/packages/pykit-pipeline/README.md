@@ -4,11 +4,7 @@ Composable, pull-based async data pipelines with lazy evaluation and chainable o
 
 ## Installation
 
-```bash
-pip install pykit-pipeline
-# or
-uv add pykit-pipeline
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

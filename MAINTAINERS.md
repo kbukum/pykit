@@ -17,10 +17,10 @@ pykit currently has a **single core maintainer**. That is a real sustainability 
 - **Data and flow** — `pykit-pipeline`, `pykit-dag`, `pykit-worker`
 - **Infrastructure** — `pykit-database`, `pykit-cache`, `pykit-messaging`, `pykit-storage`, `pykit-httpclient`
 - **Servers** — `pykit-server`, `pykit-grpc`
-- **AI/ML** — `pykit-llm`, `pykit-llm-providers`, `pykit-bench`, `pykit-dataset`
+- **AI/ML** — `pykit-ai`, `pykit-llm`, `pykit-inference`, `pykit-bench`, `pykit-dataset`
 - **Security** — `pykit-auth`, `pykit-authz`, `pykit-security`, `pykit-encryption`
 
-If you are interested, open an issue with the [engineering review template](.github/ISSUE_TEMPLATE/engineering_review.yml) describing your area of interest and recent contributions, or start by picking up issues labelled `good-first-issue` or `help-wanted`.
+If you are interested, open an issue describing your area of interest and recent contributions, or start by picking up issues labelled `good-first-issue` or `help-wanted`.
 
 ## How maintainers are added
 
@@ -38,7 +38,6 @@ Maintainers are expected to:
 - triage issues and security reports (see [SECURITY.md](SECURITY.md))
 - cut releases following [docs/RELEASING.md](docs/RELEASING.md)
 - uphold the [Code of Conduct](CODE_OF_CONDUCT.md)
-- maintain sibling parity with [`gokit`](https://github.com/kbukum/gokit) and [`rskit`](https://github.com/kbukum/rskit)
 
 ## Inactivity and stepping down
 

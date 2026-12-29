@@ -4,11 +4,7 @@ Test gRPC services with reusable mock servers, fixtures, assertions, fakes, and 
 
 ## Installation
 
-```bash
-pip install pykit-testutil
-# or
-uv add pykit-testutil
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

@@ -8,6 +8,7 @@ The repository owner configures these outside the code; the workflow cannot crea
 
 - PyPI: add a [Trusted Publisher](https://docs.pypi.org/trusted-publishers/) for every published distribution (owner `kbukum`, repository `pykit`, workflow `release.yml`, environment `pypi`). Use a pending publisher for a distribution that does not exist yet. No API token is stored.
 - GitHub: create the `pypi` environment with required reviewers, and limit its deployment refs to the release tag patterns `v*` and `*/v*`.
+- The `pykit` name on PyPI belongs to another project. Until the facade is renamed, do not push a workspace tag; release packages individually.
 
 ## Prepare
 
@@ -42,7 +43,7 @@ The workflow does **not** run the full acceptance suite or enforce changelog com
 Check the workflow for the exact tag and commit. Confirm every expected distribution, registry version, GitHub asset, SBOM, and attestation. Install the released packages in a fresh environment:
 
 ```sh
-uv pip install --refresh "pykit==X.Y.Z" "pykit-errors==X.Y.Z"
+uv pip install --refresh "pykit-errors==X.Y.Z"
 ```
 
 For prereleases, ensure the manifest's PEP 440 version matches the tag's intended release. Build/upload tools normalize Python versions; the workflow does not bump manifests from a tag.

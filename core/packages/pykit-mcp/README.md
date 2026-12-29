@@ -6,9 +6,7 @@ See [`CONFORMANCE.md`](./CONFORMANCE.md) for MCP 2025-06-18 conformance status.
 
 ## Installation
 
-```bash
-pip install pykit-mcp
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

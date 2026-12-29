@@ -4,20 +4,16 @@ Reusable data collection, transformation, and publishing framework with protocol
 
 ## Installation
 
-```bash
-pip install pykit-dataset
-# or
-uv add pykit-dataset
-```
+See [Install](../../../README.md#install).
 
 Optional extras for specific sources/targets:
 
-```bash
-pip install pykit-dataset[huggingface]   # HuggingFace datasets
-pip install pykit-dataset[kaggle]        # Kaggle uploads
-pip install pykit-dataset[web]           # Web scraping (DuckDuckGo)
-pip install pykit-dataset[all]           # Everything
-```
+| Extra | Adds |
+| --- | --- |
+| `huggingface` | HuggingFace datasets |
+| `kaggle` | Kaggle uploads |
+| `web` | Web scraping (DuckDuckGo) |
+| `all` | Everything above |
 
 ## Quick Start
 

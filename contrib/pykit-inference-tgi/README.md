@@ -4,11 +4,7 @@ Text Generation Inference adapter for `pykit-inference`.
 
 ## Installation
 
-```bash
-uv add pykit-inference-tgi
-# or
-pip install pykit-inference-tgi
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

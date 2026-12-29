@@ -4,11 +4,7 @@ JWT, API key, OIDC, and password authentication primitives with Argon2id default
 
 ## Installation
 
-```bash
-pip install pykit-auth
-# or
-uv add pykit-auth
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

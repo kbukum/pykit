@@ -4,11 +4,7 @@ Triton KServe v2 HTTP adapter for `pykit-inference`.
 
 ## Installation
 
-```bash
-uv add pykit-inference-triton
-# or
-pip install pykit-inference-triton
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

@@ -4,11 +4,7 @@ TLS, HTTP header, CORS, and verification helpers for secure-by-default services.
 
 ## Installation
 
-```bash
-pip install pykit-security
-# or
-uv add pykit-security
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

@@ -4,11 +4,7 @@ Zero-dependency media type detection from raw bytes using magic byte signatures 
 
 ## Installation
 
-```bash
-pip install pykit-media
-# or
-uv add pykit-media
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

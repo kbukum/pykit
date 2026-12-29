@@ -4,11 +4,7 @@ Buffer, flush, and manage stateful streams with configurable triggers and plugga
 
 ## Installation
 
-```bash
-pip install pykit-stateful
-# or
-uv add pykit-stateful
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

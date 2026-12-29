@@ -4,15 +4,11 @@ description: "pykit: Evaluate PR review comments and fix valid patterns across t
 user-invocable: true
 ---
 
-# Fix review patterns
+# Fix review comments
 
-Act only when asked. Apply the [baseline](../../copilot-instructions.md), not suggestions that conflict with it.
+1. Collect reviews, inline comments and unresolved threads (`gh pr view`, `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate`, GraphQL `reviewThreads`).
+2. Judge each against the current source and the [project rules](../../copilot-instructions.md). Reject invalid ones with a reason.
+3. Fix every instance of a valid pattern in the change and its close callers, test-first for behavior.
+4. [Validate](../validate/SKILL.md). Commit and push only when authorized, then resolve the addressed threads.
 
-1. Identify the PR and retrieve reviews, inline comments, and paginated GraphQL review threads with resolution state and node IDs. `gh pr view` covers summary bodies; `gh api .../pulls/<n>/comments --paginate` covers inline comments.
-2. Evaluate each comment against current source. Reject invalid suggestions with a reason; do not reply under the maintainer's name.
-3. Identify the underlying pattern and search the changed files plus close callers/callees. Fix every valid instance there, including pre-existing defects; explain wider scope and leave unrelated code alone.
-4. Make cohesive root-cause fixes. Behavioral changes require failing tests first, including failure paths. Preserve edits and staging.
-5. Use `validate` for the smallest affected gates. Prose-only fixes require documentation checks, not application builds.
-6. Commit and push only when explicitly authorized, using `commit`. Resolve addressed threads with `resolveReviewThread` only after the remote contains the validated fixes. Leave rejected or decision-dependent threads unresolved.
-
-Report unresolved comments and real blockers concisely. A request to fix reviews does not authorize publication.
+**Accept when** each comment is fixed or has a stated reason. Do not reply in the maintainer's name.

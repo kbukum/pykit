@@ -4,28 +4,37 @@ Generic typed event hook system — subscribe, emit, and handle events asynchron
 
 ## Installation
 
-```bash
-pip install pykit-hook
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 
 ```python
-from pykit_hook import HookRegistry, hook
+from dataclasses import dataclass
+
+from pykit_hook import HookRegistry, Result, continue_
+
+
+@dataclass(frozen=True)
+class UserCreated:
+    email: str
+    type: str = "user.created"
+
+
+async def on_user_created(event: UserCreated) -> Result:
+    print(f"New user: {event.email}")
+    return continue_()
+
 
 registry = HookRegistry()
+unsubscribe = registry.on("user.created", on_user_created)
 
-@registry.on("user.created")
-async def on_user_created(payload: dict) -> None:
-    print(f"New user: {payload['email']}")
-
-await registry.emit("user.created", {"email": "alice@example.com"})
+await registry.emit_async(UserCreated("alice@example.com"))
+unsubscribe()
 ```
 
 ## Features
 
-- Typed event hooks with `Protocol`-based handler contracts
-- Sync and async handler support
-- Priority ordering and middleware for hook handlers
-- Scoped registries for test isolation
-- Zero external dependencies
+- Events are any object with a `type` attribute
+- Handlers run in registration order; `abort()` short-circuits and `modify()` results are returned to the caller
+- `emit` for synchronous handlers, `emit_async` for async handlers
+- Explicit registry instances; zero external dependencies

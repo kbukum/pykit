@@ -24,10 +24,7 @@ This document defines the pykit security baseline for `pykit-auth`, `pykit-authz
 ### Passwords
 
 - Default hash: **Argon2id**.
-- Minimum parameters:
-  - memory: **64 MiB**
-  - iterations: **3**
-  - parallelism: **4**
+- Defaults: memory **64 MiB**, **3** iterations, parallelism **4**. Lower memory or iteration settings are rejected.
 - **bcrypt** remains verification-compatible only for migration of existing hashes.
 - `PasswordHasher.needs_rehash()` marks bcrypt or outdated Argon2id hashes for replacement.
 

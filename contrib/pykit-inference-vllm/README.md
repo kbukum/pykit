@@ -4,11 +4,7 @@ vLLM OpenAI-compatible completions adapter for `pykit-inference`.
 
 ## Installation
 
-```bash
-uv add pykit-inference-vllm
-# or
-pip install pykit-inference-vllm
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

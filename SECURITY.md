@@ -43,28 +43,15 @@ Include as much of the following as you can:
 
 When using pykit in production:
 
-- Keep dependencies up to date.
-
-  ```sh
-  cd core && uv lock --upgrade && uv sync
-  cd ../contrib && uv lock --upgrade && uv sync
-  ```
-
+- Keep your pinned pykit commit and its dependencies up to date.
 - Use `pykit-encryption` for sensitive data at rest.
 - Configure TLS through the relevant transport or security package. Do not disable certificate verification in production.
 - Never commit secrets. Use environment variables or a secret manager instead.
-- Review `pip-audit` and `bandit` findings regularly. This repo runs both in CI.
-- For HTTP authentication, prefer the secure-by-default middleware in `pykit-auth`. Avoid query-string token fallbacks unless there is no better option.
+- For HTTP authentication, prefer the secure-by-default middleware in `pykit-auth`. Avoid query-string tokens.
 - Avoid `pickle` for untrusted input. Prefer schema-validated structured deserialization.
 
 ## Supply chain and CI security
 
-The repo currently enforces the following security checks and release safeguards:
+The [security checklist](.github/security-checklist.md) maps each protection to the check or test that proves it. CI audits every locked dependency for vulnerabilities and licenses, scans history for secrets, runs CodeQL and Bandit, and enforces lockfiles. Releases use PyPI Trusted Publishing (OIDC), build provenance attestations and a CycloneDX SBOM.
 
-- GitHub Actions workflows are pinned to commit SHAs in `.github/workflows/`.
-- CI runs `uv lock --check` in both `core/` and `contrib/`.
-- The dedicated security workflow runs **CodeQL**, **pip-audit**, and **bandit**.
-- Dependency updates are managed through `.github/dependabot.yml`.
-- Python compatibility is pinned in `.python-version` and in the workspace `requires-python` settings.
-- Releases publish to PyPI with **Trusted Publishing (OIDC)**.
-- The release workflow generates **build provenance attestations** and attaches a **CycloneDX SBOM** to the GitHub release.
+One advisory is accepted until a fixed release exists: Pillow [GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) (`ImageMath` divide crash), which pykit does not call.

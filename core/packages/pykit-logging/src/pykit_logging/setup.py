@@ -147,7 +147,7 @@ def setup_logging(
 
             _stdlib_logging.getLogger("pykit.logging").warning(
                 "OTLP log export requested but dependencies are not installed. "
-                "Install with: pip install pykit-logging[otlp] — "
+                "Install the pykit-logging[otlp] extra — "
                 "falling back to stdout-only logging.",
             )
 

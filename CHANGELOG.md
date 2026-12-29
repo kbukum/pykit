@@ -19,13 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.
 - The release workflow writes distributions to the path it uploads.
+- `Container.register` no longer deadlocks when an eager factory resolves another dependency.
+- Install instructions use Git sources; pykit is not published to PyPI.
 
 ### Added — Documentation & Project Hygiene
 
-- `CODE_OF_CONDUCT.md` — Contributor Covenant v2.1 (cross-sibling parity).
+- `CODE_OF_CONDUCT.md` — Contributor Covenant v2.1.
 - `SECURITY.md` — vulnerability disclosure policy, supply-chain section
   (Sigstore Trusted Publishing, CycloneDX SBOM, `pip-audit`).
-- `GOVERNANCE.md` — roles, decision making, sibling-parity contract.
+- `GOVERNANCE.md` — roles and decision making.
 - `MAINTAINERS.md` — current maintainers, areas, succession.
 - `docs/RELEASING.md` — mechanical release process for the uv workspace.
 - `docs/VERSIONING.md` — workspace versioning guide.
@@ -34,13 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/adr/0000-template.md` and `docs/adr/0001-layered-package-architecture.md` —
   Architecture Decision Records.
 - `.github/CODEOWNERS` — review ownership across all packages.
-- `.github/dependabot.yml` — pip + GitHub Actions dependency automation.
-- `.github/PULL_REQUEST_TEMPLATE.md` — PR checklist with sibling-parity prompt.
+- `.github/dependabot.yml` — dependency automation.
+- `.github/PULL_REQUEST_TEMPLATE.md` — PR checklist.
 - `.github/ISSUE_TEMPLATE/{bug_report,feature_request,config}.yml` — modern
   YAML form templates.
-- README: sibling-projects callout and `Project Documentation` index.
+- README: `Project Documentation` index.
 
-### Added — Cross-Kit Alignment
+### Added — APIs
 
 - **pykit-errors**: `ErrorCode` enum with 17 standardized codes, fluent error builders, RFC 7807 `ErrorResponse` support
 - **pykit-config**: `AppConfig` Protocol, `ServiceConfig`, `LoggingConfig`, `Environment` enum

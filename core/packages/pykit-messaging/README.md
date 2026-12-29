@@ -4,19 +4,7 @@ Transport-agnostic messaging abstractions with optional Kafka, NATS, and RabbitM
 
 ## Installation
 
-```bash
-pip install pykit-messaging
-# or
-uv add pykit-messaging
-
-# With Kafka, NATS, or RabbitMQ support
-pip install pykit-messaging-kafka
-pip install pykit-messaging-nats
-pip install pykit-messaging-rabbitmq
-
-# With provider bridges (pykit-provider, pykit-pipeline, pykit-dag, pykit-worker)
-pip install pykit-messaging[bridges]
-```
+See [Install](../../../README.md#install). Kafka, NATS and RabbitMQ support are the separate `pykit-messaging-kafka`, `pykit-messaging-nats` and `pykit-messaging-rabbitmq` packages; the `bridges` extra adds the provider, pipeline, DAG and worker bridges.
 
 ## Quick Start
 

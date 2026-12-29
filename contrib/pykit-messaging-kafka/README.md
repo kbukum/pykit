@@ -4,11 +4,7 @@ Kafka adapter package for `pykit-messaging`.
 
 ## Installation
 
-```bash
-uv add pykit-messaging-kafka
-# or
-pip install pykit-messaging-kafka
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

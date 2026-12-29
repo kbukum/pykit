@@ -4,103 +4,64 @@
 [![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A modular Python infrastructure library for building production services.** Config, structured logging, resilience, observability, dependency injection, async messaging, and AI tooling — packaged as 50+ independently installable sub-packages.
+Async Python infrastructure for services: configuration, structured logging, errors, resilience, observability, dependency injection, data access, messaging, auth and AI tooling, as independently installable packages.
 
-> **Status — pre-1.0.** All packages currently version together at `0.1.x`. Public surface follows semver; breaking changes are listed in [`CHANGELOG.md`](CHANGELOG.md). See [`docs/policy/SEMVER.md`](docs/policy/SEMVER.md).
-
-## Browse by Domain
-
-Modules are organized into domains for scoped development. See [Module Index](docs/MODULE-INDEX.md) for the full breakdown.
-
-| Domain | Focus | Quick check |
-| -------- | ------- | ------------- |
-| core | Foundation types, config, logging | `make check-core` |
-| patterns | Component, provider, DI, hooks | `make check-patterns` |
-| crosscutting | Observability, resilience, security | `make check-crosscutting` |
-| composition | Bootstrap, pipeline, DAG, workers | `make check-composition` |
-| transport | Server, HTTP, gRPC, SSE | `make check-transport` |
-| auth | Authentication, authorization | `make check-auth` |
-| data | Database, cache, storage, messaging | `make check-data` |
-| ai | LLM, inference, agents, tools | `make check-ai` |
-| media | Media processing, transcription | `make check-media` |
-| infra | Workload, CLI, benchmarks, testing | `make check-infra` |
-
-CI still runs full-workspace validation; on pull requests the `changes` job also publishes an `affected` domain list from `./scripts/affected-domains.sh` so later workflow steps can reuse the same domain mapping developers target locally with `make check-<domain>`.
-
-## Highlights
-
-- **uv workspace** — facade package (`pykit`) + 50+ independent `pykit-*` sub-packages. Install only what you need or use the facade.
-- **Layered design** — Foundation → Core → Data & Flow → Infrastructure → Specialist. Lower layers never import higher ones, enforced via `import-linter`.
-- **Python idioms** — `Protocol` classes, `async`/`await` throughout, Pydantic models, structlog.
-- **Lifecycle-managed components** — uniform `Component` protocol (start / stop / health) and `pykit-bootstrap` orchestrator with graceful shutdown.
-- **Production resilience** — circuit breaker, retry, bulkhead, rate limiter, timeout; OpenTelemetry tracing & metrics.
-- **Sibling parity** — APIs mirror [gokit](https://github.com/kbukum/gokit) (Go) and [rskit](https://github.com/kbukum/rskit) (Rust).
+> **Pre-1.0.** APIs may change in any minor release; breaking changes are listed in the [changelog](CHANGELOG.md).
 
 ## Install
 
-```bash
-# Facade (lazy-loads all sub-packages)
-pip install pykit
-# or
-uv add pykit
+pykit is **not published to PyPI**. The `pykit` name there belongs to an unrelated project, so do not `pip install pykit`. Install the packages you need from Git with [uv](https://docs.astral.sh/uv/), pinned to a commit:
 
-# Or install just what you need
-uv add pykit-config pykit-logging pykit-resilience
+```bash
+uv add "pykit-config @ git+https://github.com/kbukum/pykit@<commit>#subdirectory=core/packages/pykit-config"
+uv add "pykit-cache-redis @ git+https://github.com/kbukum/pykit@<commit>#subdirectory=contrib/pykit-cache-redis"
 ```
 
-Requires **Python 3.13+**.
+Foundation packages live in `core/packages/`, adapters for external systems in `contrib/`. Append extras to the name, for example `pykit-logging[otlp]`. The `pykit` package is a lazy-loading [facade](core/packages/pykit/README.md) over the core packages.
 
 ## Quickstart
 
 ```python
-from pykit_config import ServiceConfig, load_config
-from pykit_logging import setup_logging, get_logger
-from pykit_resilience import retry, CircuitBreaker
+from pykit_config import BaseSettings, load_config
+from pykit_logging import get_logger, setup_logging
+from pykit_resilience import CircuitBreaker, CircuitBreakerConfig, RetryConfig, retry
 
-config = load_config(ServiceConfig, config_file="config.yml")
-setup_logging(config)
-log = get_logger("my-service")
+settings = load_config(BaseSettings, "config.toml")  # the file is optional
+setup_logging(level=settings.log_level, service_name=settings.service_name)
+log = get_logger("inventory")
+breaker = CircuitBreaker(CircuitBreakerConfig(name="inventory", max_failures=5, timeout=30.0))
 
-cb = CircuitBreaker(max_failures=5, timeout=30.0)
 
-@retry(max_attempts=3, backoff=0.1)
-async def fetch_data():
-    async with cb:
-        return await client.get("https://api.example.com/data")
+async def fetch_stock() -> int:
+    return 42  # replace with a remote call that sets a timeout
 
-log.info("service ready", env=config.environment)
+
+stock = await breaker.execute(lambda: retry(fetch_stock, RetryConfig(max_attempts=3)))
+log.info("stock.fetched", stock=stock)
 ```
 
-More examples → [`docs/EXAMPLES.md`](docs/EXAMPLES.md). Full package list → [`docs/PACKAGES.md`](docs/PACKAGES.md).
-
-## Development
-
-```bash
-# Install uv (https://docs.astral.sh/uv/)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-uv sync         # sync workspace
-uv run pytest   # run tests
-uv run ruff check && uv run ruff format --check  # lint + format
-```
+The snippet uses top-level `await`; run it with `python -m asyncio` or inside an `async def`. More runnable scripts are in [`examples/`](examples/README.md).
 
 ## Documentation
 
 | Topic | Link |
 | --- | --- |
-| All packages | [`docs/PACKAGES.md`](docs/PACKAGES.md) |
-| Security model | [`docs/security-model.md`](docs/security-model.md) |
-| Usage examples | [`docs/EXAMPLES.md`](docs/EXAMPLES.md) |
-| Architecture decisions | [`docs/adr/`](docs/adr/) |
-| Versioning & releases | [`docs/VERSIONING.md`](docs/VERSIONING.md) · [`docs/RELEASING.md`](docs/RELEASING.md) |
-| Semver & deprecation policy | [`docs/policy/SEMVER.md`](docs/policy/SEMVER.md) · [`docs/policy/DEPRECATION.md`](docs/policy/DEPRECATION.md) |
-| Cross-package integration | [`INTEGRATION.md`](INTEGRATION.md) |
+| Packages | [Catalog](docs/PACKAGES.md) · [by domain](docs/MODULE-INDEX.md) |
+| Combining packages | [Integration patterns](INTEGRATION.md) |
+| Design | [Architecture](docs/architecture.md) · [decisions](docs/adr/README.md) |
+| Security | [Security model](docs/security-model.md) · [reporting](SECURITY.md) |
+| Releases | [Releasing](docs/RELEASING.md) · [versioning](docs/VERSIONING.md) |
+| Compatibility | [SemVer](docs/policy/SEMVER.md) · [deprecation](docs/policy/DEPRECATION.md) |
 
-## Contributing
+## Development
 
-We welcome contributions. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, code style, testing, and the PR process. By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+```bash
+git clone https://github.com/kbukum/pykit.git && cd pykit
+make sync hooks   # install locked dependencies and git hooks
+make check        # every CI gate
+```
 
-Other community docs: [`SECURITY.md`](SECURITY.md) · [`GOVERNANCE.md`](GOVERNANCE.md) · [`MAINTAINERS.md`](MAINTAINERS.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, the [code of conduct](CODE_OF_CONDUCT.md), [governance](GOVERNANCE.md) and [maintainers](MAINTAINERS.md).
 
 ## License
 

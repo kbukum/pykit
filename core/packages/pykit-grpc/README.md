@@ -4,11 +4,7 @@ Client-side gRPC utilities: async channel management, lifecycle component, and b
 
 ## Installation
 
-```bash
-pip install pykit-grpc
-# or
-uv add pykit-grpc
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

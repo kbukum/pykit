@@ -10,11 +10,7 @@ Vendor-specific implementations live in split packages: **pykit-llm-openai**, **
 
 ## Installation
 
-```bash
-pip install pykit-llm
-# For vendor implementations:
-pip install pykit-llm-openai
-```
+See [Install](../../../README.md#install). Vendor implementations are separate packages such as `pykit-llm-openai`.
 
 ## Quick Start
 

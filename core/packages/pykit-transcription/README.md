@@ -4,11 +4,7 @@ Plan chunks, run parallel transcription, and merge results through a backend-agn
 
 ## Installation
 
-```bash
-pip install pykit-transcription
-# or
-uv add pykit-transcription
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 
@@ -17,7 +13,7 @@ from pykit_transcription import ChunkedTranscriber, Language, TranscriptionConfi
 
 config = TranscriptionConfig(language=Language.ENGLISH, chunk_duration_secs=600)
 transcriber = ChunkedTranscriber(backend=my_whisper_backend, config=config)
-result = await transcriber.transcribe("/path/to/audio.wav")
+result = await transcriber.transcribe("/path/to/audio.wav", duration_secs=1800.0)
 ```
 
 ## Core APIs

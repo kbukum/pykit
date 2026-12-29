@@ -4,11 +4,7 @@ Manage Server-Sent Events clients, broadcasting, and lifecycle with bounded queu
 
 ## Installation
 
-```bash
-pip install pykit-sse
-# or
-uv add pykit-sse
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

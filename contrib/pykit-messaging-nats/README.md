@@ -4,11 +4,7 @@ Core NATS adapter package for `pykit-messaging`.
 
 ## Installation
 
-```bash
-uv add pykit-messaging-nats
-# or
-pip install pykit-messaging-nats
-```
+See [Install](../../README.md#install).
 
 ## Quick start
 

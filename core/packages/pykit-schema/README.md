@@ -4,11 +4,7 @@ Generate and validate JSON Schema from Pydantic models, Python types, and functi
 
 ## Installation
 
-```bash
-pip install pykit-schema
-# or
-uv add pykit-schema
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

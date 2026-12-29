@@ -4,11 +4,7 @@ Use small, dependency-free helpers for clocks, collections, JSON, parsing, sanit
 
 ## Installation
 
-```bash
-pip install pykit-util
-# or
-uv add pykit-util
-```
+See [Install](../../../README.md#install).
 
 ## Quick start
 

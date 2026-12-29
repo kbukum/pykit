@@ -6,12 +6,9 @@ user-invocable: true
 
 # Release
 
-Follow [releasing](../../../docs/RELEASING.md) and the [baseline](../../copilot-instructions.md). Packages have independent manifests and currently release in lock-step; `core/` and `contrib/` own separate lockfiles.
+1. Follow [releasing](../../../docs/RELEASING.md) and walk the [security checklist](../../security-checklist.md).
+2. Run `make check`; the release workflow does not repeat it.
+3. Prepare versions, lockfiles and the dated changelog section.
+4. Commit, tag, push and publish only with explicit authorization.
 
-1. Inspect tags, manifest versions, the release workflow, and the requested scope.
-2. Run full acceptance, coverage, architecture, dependency checks, and a project review. Green CI does not replace checks absent from the release workflow.
-3. Prepare consistent versions, locks, and concise dated changelog notes. Preserve history and document breaks; verify SemVer/PEP 440 mapping.
-4. Review the exact diff and artifact set. Commit, tag, push, and publish only with explicit authorization; otherwise leave preparation for the maintainer.
-5. Verify registry installs, workflow commit/tag, hosted assets, SBOM, and provenance. Published versions and tags are immutable; recover forward.
-
-Never discard user work, weaken gates, use floating actions, or retain credentials. Use full URLs for cross-repository references.
+**Accept when** the published versions install, and the workflow run, provenance and SBOM match the tag. Never move a tag or replace a published version.

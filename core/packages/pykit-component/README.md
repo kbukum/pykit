@@ -4,11 +4,7 @@ Lifecycle-managed infrastructure components with protocol-based interfaces and d
 
 ## Installation
 
-```bash
-pip install pykit-component
-# or
-uv add pykit-component
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

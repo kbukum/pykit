@@ -1,60 +1,30 @@
-# pykit Architecture
+# Architecture
 
-pykit is organized as a **uv workspace monorepo** with 55+ independently installable sub-packages.
-Lower layers never import higher ones — enforced via [`import-linter`](https://import-linter.readthedocs.io/).
+pykit is two uv workspaces, `core/` and `contrib/`, of independently installable packages.
 
-## Layer Model
+## Layers
 
-```text
-Layer 10 — Platform / Specialist
-  pykit-agent · pykit-discovery · pykit-workload · pykit-process
-  pykit-testutil · pykit-integration
+A package imports only its own layer or lower ones. The enforced contract is `[tool.importlinter]` in [`core/pyproject.toml`](../core/pyproject.toml); `make arch` checks it. From top to bottom:
 
-Layer 9 — AI / ML
-  pykit-ai · pykit-llm · pykit-llm-providers · pykit-inference
-  pykit-embedding · pykit-vectorstore · pykit-agent · pykit-tool
-  pykit-skill · pykit-mcp · pykit-transcription · pykit-bench
-  pykit-dataset
+| Layer | Packages |
+| --- | --- |
+| Applications | `agent`, `workload`, `process`, `git`, `testutil`, `integration` |
+| Skills | `skill` |
+| AI runtimes | `inference`, `bench`, `dataset`, `transcription` |
+| LLM adapters (contrib) | `llm-common`, `llm-openai`, `llm-anthropic`, `llm-gemini` |
+| AI contracts | `llm`, `embedding`, `vectorstore`, `mcp` |
+| AI vocabulary | `ai` |
+| Servers | `server`, `grpc` |
+| Infrastructure | `discovery`, `database`, `cache`, `storage`, `messaging`, `httpclient` |
+| Security | `auth`, `authz`, `security` |
+| Data flow | `pipeline`, `dag`, `worker`, `sse`, `stateful` |
+| Composition | `di`, `bootstrap`, `observability`, `chain` |
+| Contracts | `hook`, `provider`, `component`, `resilience`, `schema` |
+| Utilities | `validation`, `encryption`, `util`, `version`, `media` |
+| Foundation | `errors`, `config`, `logging` |
 
-Layer 8 — Servers
-  pykit-server · pykit-grpc
+Contrib adapters depend on core packages and stay independent of each other. [`domains.toml`](../domains.toml) groups packages into the `make check-<domain>` targets.
 
-Layer 7 — Infrastructure Clients
-  pykit-database · pykit-cache · pykit-storage · pykit-messaging · pykit-httpclient
+## Design rules
 
-Layer 6 — Security
-  pykit-auth · pykit-authz · pykit-security
-
-Layer 5 — Data & Flow
-  pykit-pipeline · pykit-dag · pykit-worker · pykit-sse · pykit-stateful
-
-Layer 4 — Core Patterns
-  pykit-di · pykit-bootstrap · pykit-observability · pykit-hook
-  pykit-chain
-
-Layer 3 — Abstractions
-  pykit-provider · pykit-component · pykit-resilience · pykit-schema
-
-Layer 2 — Utilities
-  pykit-validation · pykit-encryption · pykit-util · pykit-version · pykit-media
-
-Layer 1 — Foundation
-  pykit-errors · pykit-config · pykit-logging
-```
-
-## Key Principles
-
-- **No upward imports** — a package may only import from the same or lower layers.
-- **Protocol-first** — public contracts are `Protocol` classes, not concrete types.
-- **Async throughout** — all I/O APIs are `async`/`await`.
-- **Pydantic models** for all data exchange at layer boundaries.
-- **Sibling parity** — public abstractions mirror [gokit](https://github.com/kbukum/gokit) (Go) and [rskit](https://github.com/kbukum/rskit) (Rust).
-
-## Architecture Decision Records
-
-See [`docs/adr/`](adr/) for the ADR index. The current layer model is captured
-in this document and summarized package-by-package in [`docs/PACKAGES.md`](PACKAGES.md).
-
-## Further Reading
-
-- [`docs/PACKAGES.md`](PACKAGES.md) — per-package descriptions and status
+The invariants every change follows are in the [engineering reference](../.github/engineering.md); significant decisions are recorded as [ADRs](adr/README.md).
