@@ -5,7 +5,7 @@
 pykit uses [SemVer](https://semver.org/) with a per-package tagging scheme:
 
 | Scope | Tag pattern | Example |
-|-------|-------------|---------|
+| --- | --- | --- |
 | Single package | `{package-name}/v{X.Y.Z}` | `pykit-errors/v0.2.0` |
 | Workspace-wide | `v{X.Y.Z}` | `v0.1.0` |
 
@@ -22,12 +22,14 @@ No API tokens are stored as secrets. Authentication uses OpenID Connect:
 ## How to cut a release
 
 ### Single package
+
 ```bash
 git tag pykit-errors/v0.2.0
 git push origin pykit-errors/v0.2.0
 ```
 
 ### Workspace-wide
+
 ```bash
 git tag v0.2.0
 git push origin v0.2.0

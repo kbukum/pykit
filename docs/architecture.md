@@ -5,7 +5,7 @@ Lower layers never import higher ones — enforced via [`import-linter`](https:/
 
 ## Layer Model
 
-```
+```text
 Layer 10 — Platform / Specialist
   pykit-agent · pykit-discovery · pykit-workload · pykit-process
   pykit-testutil · pykit-integration

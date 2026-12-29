@@ -1,4 +1,5 @@
 # Governance
+
 This document explains how the pykit project makes decisions and assigns responsibility.
 
 ## Project status

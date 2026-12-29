@@ -55,5 +55,5 @@ No external dependencies (stdlib only, optional gRPC integration).
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

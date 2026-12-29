@@ -26,7 +26,7 @@ git diff --cached           # the exact change going in
 pykit uses **Conventional Commits** (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`). A single
 compact subject line, imperative mood, describing the change **as it now stands**:
 
-```
+```text
 feat(storage): add S3 multipart upload
 fix(process): reject shell metacharacters in argv
 refactor(di): typed cycle detection

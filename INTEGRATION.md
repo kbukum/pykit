@@ -1,10 +1,11 @@
 # pykit Integration Patterns
+
 Use these patterns to combine pykit packages into service-level workflows.
 
 ## Quick reference
 
 | Need | Packages | Start here |
-|---|---|---|
+| --- | --- | --- |
 | Register a running service in discovery | `pykit-discovery`, `pykit-component` | [Server + discovery](#pattern-1-server--discovery) |
 | Wrap message handlers with reliability middleware | `pykit-messaging`, `pykit-resilience` | [Messaging + middleware stack](#pattern-2-messaging--middleware-stack) |
 | Resolve gRPC targets through service discovery | `pykit-grpc`, `pykit-discovery` | [gRPC client + discovery](#pattern-3-grpc-client--discovery) |
@@ -66,7 +67,7 @@ instances = await provider.discover("payments")
 await server.stop()
 ```
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-discovery` — `DiscoveryServer`, `ServiceInstance`, `StaticProvider`
 - `pykit-component` — `Health`, `HealthStatus`
@@ -113,7 +114,7 @@ await handler.handle(
 )
 ```
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-messaging` — `StackBuilder`, `FuncHandler`, `Message`, middleware configs
 - `pykit-resilience` — powers retry and circuit-breaker behavior under the hood
@@ -149,7 +150,7 @@ async with DiscoveryChannel(provider, "analysis-service", config) as channel:
     ready = await channel.ping()
 ```
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-grpc` — `DiscoveryChannel`, `GrpcConfig`
 - `pykit-discovery` — `StaticProvider`, `ServiceInstance`
@@ -178,7 +179,7 @@ tracer_provider.shutdown()
 meter_provider.shutdown()
 ```
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-observability` — `OtlpExporterConfig`, `setup_otlp_tracing()`, `setup_otlp_metrics()`
 
@@ -207,7 +208,7 @@ msg = await wait_for_message(broker, "orders.created", timeout=1.0)
 
 Swap the producer for an adapter-backed producer when you want Kafka, NATS, or RabbitMQ.
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-messaging` — `EventPublisher`, `InMemoryBroker`, `wait_for_message()`
 - contrib adapters — `pykit-messaging-kafka`, `pykit-messaging-nats`, `pykit-messaging-rabbitmq`
@@ -239,7 +240,7 @@ health = await ticker.health()
 await registry.stop_all()
 ```
 
-**Packages involved**
+**Packages involved:**
 
 - `pykit-worker` — `TickerWorker`
 - `pykit-component` — `Registry`

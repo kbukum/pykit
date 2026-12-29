@@ -8,14 +8,12 @@
 
 > **Status — pre-1.0.** All packages currently version together at `0.1.x`. Public surface follows semver; breaking changes are listed in [`CHANGELOG.md`](CHANGELOG.md). See [`docs/policy/SEMVER.md`](docs/policy/SEMVER.md).
 
-> **Sibling projects.** [**gokit**](https://github.com/kbukum/gokit) (Go) · [**rskit**](https://github.com/kbukum/rskit) (Rust) · pykit (Python, this repo). Public abstractions (`AppError`, `Component`, `Provider`, `Pipeline`, lifecycle hooks) are evaluated for parity across all three.
-
 ## Browse by Domain
 
 Modules are organized into domains for scoped development. See [Module Index](docs/MODULE-INDEX.md) for the full breakdown.
 
 | Domain | Focus | Quick check |
-|--------|-------|-------------|
+| -------- | ------- | ------------- |
 | core | Foundation types, config, logging | `make check-core` |
 | patterns | Component, provider, DI, hooks | `make check-patterns` |
 | crosscutting | Observability, resilience, security | `make check-crosscutting` |
@@ -89,7 +87,7 @@ uv run ruff check && uv run ruff format --check  # lint + format
 ## Documentation
 
 | Topic | Link |
-|---|---|
+| --- | --- |
 | All packages | [`docs/PACKAGES.md`](docs/PACKAGES.md) |
 | Security model | [`docs/security-model.md`](docs/security-model.md) |
 | Usage examples | [`docs/EXAMPLES.md`](docs/EXAMPLES.md) |

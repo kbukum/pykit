@@ -5,7 +5,7 @@
 ## Adapter status
 
 | Adapter | Protocol | Status |
-|---|---|---|
+| --- | --- | --- |
 | `echo` | In-memory echo | Implemented lean default |
 | `triton` | KServe v2 HTTP `/v2/models/{name}/infer` | Implemented |
 | `vllm` | vLLM raw serving | Implemented (OpenAI-compatible) |
@@ -41,7 +41,6 @@ async with httpx.AsyncClient(base_url="http://triton:8000") as http:
         )
     )
 ```
-
 
 ## Echo adapter
 

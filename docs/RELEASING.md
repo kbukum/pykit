@@ -2,6 +2,13 @@
 
 Prepare and verify a release using the [versioning](VERSIONING.md), [SemVer](policy/SEMVER.md), and [deprecation](policy/DEPRECATION.md) policies. Publication requires maintainer authorization, signed tags, and configured PyPI Trusted Publishing.
 
+## One-time setup
+
+The repository owner configures these outside the code; the workflow cannot create them.
+
+- PyPI: add a [Trusted Publisher](https://docs.pypi.org/trusted-publishers/) for every published distribution (owner `kbukum`, repository `pykit`, workflow `release.yml`, environment `pypi`). Use a pending publisher for a distribution that does not exist yet. No API token is stored.
+- GitHub: create the `pypi` environment with required reviewers, and limit its deployment refs to the release tag patterns `v*` and `*/v*`.
+
 ## Prepare
 
 Start from a clean release branch. Verify current tags, package versions, and changes since the intended baseline; use a minor bump for pre-1.0 breaking changes and a patch otherwise.
@@ -10,22 +17,14 @@ Run the full acceptance gates and a project review:
 
 ```sh
 make check
-make test-coverage
-uv run --project core lint-imports --config core/pyproject.toml
-uv run --project contrib lint-imports --config contrib/pyproject.toml
-uv run --project core pip-audit
-uv run --project contrib pip-audit
 ```
 
 Confirm measured coverage meets package and overall policy; a report alone does not prove the thresholds.
 
-Update the affected package manifests under `core/packages/` and `contrib/`. There is no root Python project or version-bump helper. For a lock-step train, update all published packages consistently.
+Update the affected package manifests under `core/packages/` and `contrib/`. There is no root Python project or version-bump helper. For a lock-step train, update all published packages consistently, then refresh both lockfiles:
 
 ```sh
-uv lock --project core
-uv lock --project contrib
-uv lock --project core --check
-uv lock --project contrib --check
+make lock
 ```
 
 Move the populated changelog body into a dated version section and retain a fresh `[Unreleased]`. Keep notes high-level and identify breaking changes. Do not release an empty change set.

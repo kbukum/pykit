@@ -7,7 +7,7 @@ Each typed step receives the output of the previous step; the builder composes s
 ## When to Use
 
 | Pattern | Use Case |
-|---------|----------|
+| --------- | ---------- |
 | **pykit-chain** | Sequential steps where each output feeds the next (media processing pipeline, ETL) |
 | **pykit-dag** | Parallel tasks with dependencies (build graph, data pipeline) |
 | **pykit-pipeline** | Stream processing with operators (log processing, event streaming) |

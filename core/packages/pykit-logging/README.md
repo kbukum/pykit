@@ -104,7 +104,7 @@ Masking is **enabled by default**. Every log field is checked against sensitive 
 ### Default Masked Fields
 
 | # | Field Name | Description |
-|---|-----------|-------------|
+| --- | ----------- | ------------- |
 | 1 | `password` | User passwords |
 | 2 | `secret` | Generic secrets |
 | 3 | `token` | Generic tokens |
@@ -127,7 +127,7 @@ Masking is **enabled by default**. Every log field is checked against sensitive 
 These patterns detect sensitive data regardless of field name:
 
 | # | Pattern | Example Input | Masked Output |
-|---|---------|---------------|---------------|
+| --- | --------- | --------------- | --------------- |
 | 1 | JWT | `eyJhbGci...payload...sig` | `[JWT_REDACTED]` |
 | 2 | Bearer token | `Bearer abc123def` | `Bearer [REDACTED]` |
 | 3 | AWS Access Key | `AKIAIOSFODNN7EXAMPLE` | `[AWS_KEY_REDACTED]` |
@@ -236,7 +236,7 @@ When an active OpenTelemetry span exists, the bridge automatically attaches `tra
 The stable structured field-name schema:
 
 | Field | Description |
-|-------|-------------|
+| ------- | ------------- |
 | `service` | Service name |
 | `environment` | Deployment environment |
 | `version` | Service version |
@@ -297,7 +297,7 @@ processor = masking_processor(MyMasker())
 ## API Reference
 
 | Function / Type | Description |
-|----------------|-------------|
+| ---------------- | ------------- |
 | `setup_logging(...)` | Configure structured logging (call once at startup) |
 | `shutdown_logging()` | Flush OTLP logs and shut down |
 | `get_logger(name)` | Get a `structlog.stdlib.BoundLogger` instance |
@@ -322,10 +322,11 @@ processor = masking_processor(MyMasker())
 - `structlog` — Structured logging library
 
 Optional (for OTLP):
+
 - `opentelemetry-sdk`
 - `opentelemetry-exporter-otlp-proto-grpc`
 - `opentelemetry-exporter-otlp-proto-http`
 
 ---
 
-[⬅ Back to main README](../../README.md)
+[⬅ Back to main README](../../../README.md)

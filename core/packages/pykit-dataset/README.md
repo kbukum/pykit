@@ -65,11 +65,12 @@ print(f"  Real: {result.real_count}, AI: {result.ai_count}")
 ## Dependencies
 
 Core package has no dependencies (protocols only). Optional extras install:
+
 - `datasets`, `huggingface-hub`, `Pillow` (HuggingFace)
 - `kagglehub` (Kaggle)
 - `httpx`, `Pillow` (web scraping)
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

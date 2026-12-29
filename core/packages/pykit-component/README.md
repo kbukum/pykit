@@ -54,5 +54,5 @@ await registry.stop_all()           # stops in reverse order
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

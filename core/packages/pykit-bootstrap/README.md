@@ -68,5 +68,5 @@ asyncio.run(app.run_task(my_one_off_job))
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

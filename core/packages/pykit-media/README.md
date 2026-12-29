@@ -44,7 +44,7 @@ assert is_text(b"Hello, world!")
 ### Supported Formats
 
 | Category | Formats |
-|----------|---------|
+| ---------- | --------- |
 | **Video** | MP4, MOV, M4V, WebM, MKV, AVI, FLV, MPEG-TS |
 | **Audio** | WAV, FLAC, OGG, AAC, MP3, MIDI, AIFF, M4A/M4B |
 | **Image** | JPEG, PNG, GIF, WebP, BMP, TIFF, ICO, AVIF, HEIF |
@@ -56,5 +56,5 @@ None — pure Python implementation using only the standard library.
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

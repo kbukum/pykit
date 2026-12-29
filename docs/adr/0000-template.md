@@ -1,6 +1,6 @@
 # NNNN. Title
 
-- Status: Proposed | Accepted | Superseded by [ADR-XXXX](XXXX-title.md)
+- Status: Proposed | Accepted | Superseded by ADR-XXXX (link the superseding record)
 - Date: YYYY-MM-DD
 - Authors: @handle
 

@@ -6,7 +6,7 @@ try to follow the spirit of this document where practical.
 
 ## Lifecycle of a deprecated API
 
-```
+```text
    stable ──► deprecated ──► removed
               ↑           ↑
               MINOR       MAJOR
@@ -44,9 +44,9 @@ def new_auth_checker(cfg: Config) -> Checker:
     ...
 ```
 
-4. A CHANGELOG entry under `### Deprecated` for the release that introduced
+1. A CHANGELOG entry under `### Deprecated` for the release that introduced
    the deprecation.
-5. (Where helpful) a runtime `warnings.warn(..., DeprecationWarning,
+2. (Where helpful) a runtime `warnings.warn(..., DeprecationWarning,
    stacklevel=2)` from the package's first call, gated by a module-level
    `_warned: bool` flag, naming the replacement. This is optional — only
    do it for hot-path APIs where a docstring is easy to miss.

@@ -10,6 +10,7 @@
 ## Tag protection
 
 Create tag protection rules for:
+
 - `v*` (workspace-wide releases)
 - `*/v*` (per-package releases)
 
@@ -18,6 +19,7 @@ Settings → Rules → Add rule → Tag pattern.
 ## Signed commits/tags (recommended)
 
 Enable signed commits:
+
 ```bash
 git config --global gpg.format ssh
 git config --global user.signingkey ~/.ssh/id_ed25519.pub

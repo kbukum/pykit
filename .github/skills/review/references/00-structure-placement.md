@@ -38,7 +38,7 @@ lower domains; same-layer imports need explicit justification in the import-lint
 pykit is a uv-workspace monorepo split by role and dependency weight:
 
 | Kind | Location | Owns |
-|------|----------|------|
+| ------ | ---------- | ------ |
 | Core package | `core/packages/pykit-<name>/` | foundation, core contracts, default local/in-memory implementations |
 | Root facade | `core/packages/pykit/` | lazy-loading public re-exports of sub-packages only |
 | Contrib adapter | `contrib/pykit-<parent>-<backend>/` | opt-in backend and its SDK dependency |
