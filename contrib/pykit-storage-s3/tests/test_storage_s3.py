@@ -7,6 +7,8 @@ from io import BytesIO
 import pytest
 
 from pykit_errors import InvalidInputError, NotFoundError
+from pykit_storage import StorageConfig
+from pykit_storage.limits import LimitedReader
 from pykit_storage_s3 import S3Storage, validate_key
 
 
@@ -25,14 +27,23 @@ class TestS3ConfigValidation:
     async def test_s3_stream_upload_uses_file_object_api(self) -> None:
         storage = S3Storage.__new__(S3Storage)
         storage._bucket = "bucket"
+        storage._max_file_size = 100
         storage._client = _FakeS3ClientContext  # type: ignore[method-assign]
         stream = _UnreadableStream(b"payload")
 
         await storage.upload("tenant/a.bin", stream)
 
-        assert _FakeS3Client.last_uploaded is stream
+        assert isinstance(_FakeS3Client.last_uploaded, LimitedReader)
         assert _FakeS3Client.last_bucket == "bucket"
         assert _FakeS3Client.last_key == "tenant/a.bin"
+
+    @pytest.mark.parametrize("data", [b"12345", BytesIO(b"12345")])
+    async def test_s3_rejects_oversized_uploads(self, data: bytes | BytesIO) -> None:
+        storage = S3Storage(StorageConfig(provider="s3", bucket="b", max_file_size=4))
+        storage._client = _ReadingS3ClientContext  # type: ignore[method-assign]
+
+        with pytest.raises(InvalidInputError, match="4 bytes"):
+            await storage.upload("tenant/a.bin", data)
 
     async def test_s3_exists_handles_botocore_client_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr("pykit_storage_s3.provider._client_error_type", lambda: _FakeClientError)
@@ -73,6 +84,23 @@ class _FakeS3Client:
 class _FakeS3ClientContext:
     async def __aenter__(self) -> _FakeS3Client:
         return _FakeS3Client()
+
+    async def __aexit__(self, *_exc: object) -> None:
+        return None
+
+
+class _ReadingS3Client:
+    async def put_object(self, **_kwargs: object) -> None:
+        raise AssertionError("oversized bytes must not be sent")
+
+    async def upload_fileobj(self, data: LimitedReader, bucket: str, key: str) -> None:
+        while data.read(2):
+            pass
+
+
+class _ReadingS3ClientContext:
+    async def __aenter__(self) -> _ReadingS3Client:
+        return _ReadingS3Client()
 
     async def __aexit__(self, *_exc: object) -> None:
         return None

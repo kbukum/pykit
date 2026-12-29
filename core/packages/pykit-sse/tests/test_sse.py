@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from pykit_component import Component, Description, HealthStatus
+from pykit_errors import InvalidInputError
 from pykit_sse import SSEClient, SSEComponent, SSEEvent, SSEHub
 
 # ---------------------------------------------------------------------------
@@ -63,6 +64,12 @@ class TestSSEEvent:
         assert "event: error\n" in encoded
         assert "retry: 5000\n" in encoded
         assert "data: oops\n" in encoded
+
+    @pytest.mark.parametrize("field", ["id", "event"])
+    @pytest.mark.parametrize("value", ["1\ndata: forged", "a\r\revent: x", "a\0b"])
+    def test_rejects_fields_that_could_forge_events(self, field: str, value: str) -> None:
+        with pytest.raises(InvalidInputError):
+            SSEEvent(**{field: value})
 
 
 # ---------------------------------------------------------------------------

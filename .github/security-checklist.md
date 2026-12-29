@@ -10,6 +10,8 @@ pykit is a library. For each item a change touches, keep the named proof passing
 | Malformed inference responses raise typed errors | [Triton](../contrib/pykit-inference-triton/tests/test_triton_properties.py), [vLLM and TGI](../contrib/pykit-inference-vllm/tests/test_completion_properties.py) |
 | Structured model output is validated | [structured output](../core/packages/pykit-llm/tests/test_structured_properties.py) |
 | Query parameters are bounded and unknown columns ignored | [query properties](../core/packages/pykit-database/tests/test_query_properties.py), [query](../core/packages/pykit-database/tests/test_query.py) |
+| SSE fields cannot forge events | [SSE](../core/packages/pykit-sse/tests/test_sse.py) |
+| Uploads are size-limited | [upload limits](../core/packages/pykit-storage/tests/test_upload_limits.py), [S3](../contrib/pykit-storage-s3/tests/test_storage_s3.py) |
 | Local storage rejects path traversal | [storage](../core/packages/pykit-storage/tests/test_storage_extended.py) |
 | Subprocesses never use a shell and cap output | [no shell](../core/packages/pykit-process/tests/test_no_shell.py), [process](../core/packages/pykit-process/tests/test_process.py) |
 | Git operands are never read as options | [git](../core/packages/pykit-git/tests/test_option_injection.py) |

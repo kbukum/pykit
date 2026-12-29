@@ -1,5 +1,6 @@
 """Tests for query parameter parsing and pagination helpers."""
 
+import pytest
 from sqlalchemy import Column, DateTime, Integer, String, func, select
 from sqlalchemy.orm import DeclarativeBase
 
@@ -56,10 +57,26 @@ def test_parse_page_aliases() -> None:
 
 
 def test_parse_sort_aliases() -> None:
-    assert parse_query_params({"sort_by": "name"}).sort_by == "name"
-    assert parse_query_params({"sort": "name"}).sort_by == "name"
-    assert parse_query_params({"sortBy": "name"}).sort_by == "name"
-    assert parse_query_params({"order_by": "name"}).sort_by == "name"
+    cfg = QueryConfig(allowed_sort_fields=frozenset({"name"}))
+    assert parse_query_params({"sort_by": "name"}, cfg).sort_by == "name"
+    assert parse_query_params({"sort": "name"}, cfg).sort_by == "name"
+    assert parse_query_params({"sortBy": "name"}, cfg).sort_by == "name"
+    assert parse_query_params({"order_by": "name"}, cfg).sort_by == "name"
+
+
+def test_parse_empty_sort_allow_list_uses_default_only() -> None:
+    cfg = QueryConfig(default_sort_field="created_at")
+    assert parse_query_params({"sort_by": "password_hash"}, cfg).sort_by == "created_at"
+
+
+@pytest.mark.parametrize("name", ["metadata", "registry", "__class__"])
+def test_apply_to_query_ignores_non_column_attributes(name: str) -> None:
+    params = QueryParams(sort_by=name, filters={name: "x"})
+
+    compiled = _compile(apply_to_query(select(Item), params, Item))
+
+    assert "ORDER BY" not in compiled
+    assert "WHERE" not in compiled
 
 
 def test_parse_sort_order_aliases() -> None:

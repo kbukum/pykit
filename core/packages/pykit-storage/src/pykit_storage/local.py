@@ -13,14 +13,18 @@ import aiofiles.os
 
 from pykit_errors import InvalidInputError
 from pykit_storage.base import FileInfo
+from pykit_storage.limits import DEFAULT_MAX_FILE_SIZE, LimitedReader, check_size
 
 
 class LocalStorage:
     """Storage implementation backed by the local filesystem."""
 
-    def __init__(self, base_path: str, public_url: str = "") -> None:
+    def __init__(
+        self, base_path: str, public_url: str = "", *, max_file_size: int = DEFAULT_MAX_FILE_SIZE
+    ) -> None:
         self._base_path = str(Path(base_path).resolve())
         self._public_url = public_url.rstrip("/")
+        self._max_file_size = max_file_size
 
     def _resolve(self, path: str, *, allow_empty: bool = False) -> str:
         if allow_empty and path == "":
@@ -41,8 +45,12 @@ class LocalStorage:
 
     async def upload(self, path: str, data: bytes | BinaryIO) -> None:
         full = self._resolve(path)
+        if isinstance(data, bytes):
+            check_size(len(data), self._max_file_size)
+            raw = data
+        else:
+            raw = await asyncio.to_thread(LimitedReader(data, self._max_file_size).read_all)
         await aiofiles.os.makedirs(os.path.dirname(full), exist_ok=True)
-        raw = data if isinstance(data, bytes) else await asyncio.to_thread(data.read)
         async with aiofiles.open(full, "wb") as f:
             await f.write(raw)
 

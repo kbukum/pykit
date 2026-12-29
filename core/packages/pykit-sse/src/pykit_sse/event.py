@@ -4,19 +4,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from pykit_errors import InvalidInputError
 
-@dataclass
+
+@dataclass(frozen=True)
 class SSEEvent:
     """A single Server-Sent Event.
 
     Follows the SSE wire format specification:
     https://html.spec.whatwg.org/multipage/server-sent-events.html
+
+    Raises:
+        InvalidInputError: If ``event`` or ``id`` contains CR, LF or NUL, which
+            would let a value forge extra fields or events.
     """
 
     event: str = "message"
     data: str = ""
     id: str | None = None
     retry: int | None = None
+
+    def __post_init__(self) -> None:
+        for name, value in (("event", self.event), ("id", self.id)):
+            if value is not None and any(char in value for char in "\r\n\0"):
+                raise InvalidInputError(f"SSE {name} must not contain CR, LF or NUL", field=name)
 
     def encode(self) -> str:
         """Encode as SSE wire format (``event: ...\\ndata: ...\\n\\n``)."""

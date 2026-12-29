@@ -316,7 +316,6 @@ class TestStorageConfigExtended:
             base_path="/custom/path",
             max_file_size=50_000_000,
             public_url="https://cdn.test.com",
-            allowed_types=["image/png", "image/jpeg"],
         )
         assert cfg.name == "custom"
         assert cfg.provider == "s3"
@@ -324,19 +323,7 @@ class TestStorageConfigExtended:
         assert cfg.base_path == "/custom/path"
         assert cfg.max_file_size == 50_000_000
         assert cfg.public_url == "https://cdn.test.com"
-        assert cfg.allowed_types == ["image/png", "image/jpeg"]
 
     def test_default_max_file_size_is_100mb(self) -> None:
         cfg = StorageConfig()
         assert cfg.max_file_size == 100 * 1024 * 1024
-
-    def test_default_allowed_types_is_empty(self) -> None:
-        cfg = StorageConfig()
-        assert cfg.allowed_types == []
-
-    def test_allowed_types_not_shared_between_instances(self) -> None:
-        """Mutable default list should not be shared."""
-        cfg1 = StorageConfig()
-        cfg2 = StorageConfig()
-        cfg1.allowed_types.append("image/png")
-        assert "image/png" not in cfg2.allowed_types

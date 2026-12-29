@@ -33,7 +33,6 @@ class TestStorageConfig:
         assert cfg.base_path == "./storage"
         assert cfg.max_file_size == 104_857_600
         assert cfg.public_url == ""
-        assert cfg.allowed_types == []
         assert cfg.bucket == ""
 
     def test_empty_registry_has_no_side_effect_backends(self) -> None:
