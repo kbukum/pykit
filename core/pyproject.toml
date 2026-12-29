@@ -75,6 +75,14 @@ dev = [
     "import-linter",
     "aiosqlite",
     "argon2-cffi>=25.1.0",
+    "hypothesis>=6.152",
+]
+tools = [
+    "bandit[toml]==1.9.4",
+    "cosmic-ray==8.9.0",
+    "pip-audit==2.10.1",
+    "pip-licenses==6.0.2",
+    "pre-commit==4.7.0",
 ]
 
 [tool.uv]

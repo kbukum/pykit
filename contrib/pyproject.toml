@@ -45,6 +45,7 @@ dev = [
     "cramjam>=2.11.0",
     "pytest-benchmark",
     "import-linter>=2.15",
+    "hypothesis>=6.152",
 ]
 
 [tool.uv.sources]

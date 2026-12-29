@@ -98,6 +98,7 @@ for domain in ordered_domains:
     title = DOMAIN_TITLES.get(domain, domain.replace("-", " ").title())
 
     lines.append(f"## {emoji} {title}  (`make check-{domain}`)")
+    lines.append("")
     lines.append(" · ".join(modules))
     lines.append("")
 
