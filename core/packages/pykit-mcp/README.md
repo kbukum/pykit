@@ -62,6 +62,10 @@ security = create_streamable_http_security_settings(
 ## Features
 
 - Converts `pykit-tool` definitions to MCP tool descriptors
+- Exposes all registry tools only when `allowed_tools` is `None`; an empty list exposes none
+- Passes the authenticated access token's subject or client id (else `anonymous`) to `tool_authorizer` and `decider`
+- Denies calls whose `decider` requires human approval unless `human_approval` approves them
+- Treats remote tools without safety annotations as destructive
 - Uses `pykit-schema` for tool input/output validation
 - Exposes canonical MCP transport names: `stdio` and `streamable_http`
 - Supports prompts, resources, resource templates, and lightweight skill packs

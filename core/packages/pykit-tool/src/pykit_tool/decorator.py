@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import inspect
 from collections.abc import Callable
 from typing import Any, cast
+
+from pydantic import BaseModel, TypeAdapter
 
 from pykit_schema import from_function
 from pykit_tool.context import Context
@@ -53,16 +56,6 @@ def tool(
             if fn.__doc__:
                 tool_desc = fn.__doc__.strip().split("\n")[0].strip()
 
-        input_schema = from_function(fn)
-
-        defn = Definition(
-            name=tool_name,
-            description=tool_desc,
-            input_schema=input_schema,
-            annotations=annotations or Annotations(),
-            envelope=envelope or Envelope(),
-        )
-
         # Determine input type from first non-skip parameter.
         skip = {"self", "cls", "ctx", "context"}
         sig = inspect.signature(fn)
@@ -74,6 +67,21 @@ def tool(
         params = [p for p in sig.parameters if p not in skip]
         if len(params) == 1:
             input_type = hints.get(params[0])
+
+        # A single model or dataclass parameter is called with that type's fields,
+        # so its schema is the input schema.
+        structured = isinstance(input_type, type) and (
+            issubclass(input_type, BaseModel) or dataclasses.is_dataclass(input_type)
+        )
+        input_schema = TypeAdapter(input_type).json_schema() if structured else from_function(fn)
+
+        defn = Definition(
+            name=tool_name,
+            description=tool_desc,
+            input_schema=input_schema,
+            annotations=annotations or Annotations(),
+            envelope=envelope or Envelope(),
+        )
 
         # Check if the function accepts a ctx parameter.
         has_ctx = any(p in sig.parameters for p in ("ctx", "context"))
@@ -94,10 +102,8 @@ def tool(
                 if has_ctx:
                     return await handler(ctx=ctx, **input_data)
                 return await handler(**input_data)
-            # If input is a Pydantic model, convert to dict for kwargs.
-            from pydantic import BaseModel
-
-            if isinstance(input_data, BaseModel):
+            # Multi-parameter functions accept a model and receive its fields as kwargs.
+            if isinstance(input_data, BaseModel) and not structured:
                 kwargs = input_data.model_dump()
                 if has_ctx:
                     return await handler(ctx=ctx, **kwargs)

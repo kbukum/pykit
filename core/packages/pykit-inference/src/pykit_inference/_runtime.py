@@ -53,8 +53,10 @@ async def authorize_prediction(
         )
     )
     if not decision.allowed:
-        reason = decision.reason or "denied"
-        raise InferenceAuthorizationError(reason)
+        raise InferenceAuthorizationError(decision.reason or "denied")
+    if decision.hitl_required:
+        # Predictions have no approval channel, so required approval denies.
+        raise InferenceAuthorizationError("human approval required")
 
 
 async def execute_with_policy[T](policy: ExecutePolicy | None, fn: Callable[[], Awaitable[T]]) -> T:

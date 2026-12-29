@@ -66,11 +66,11 @@ def test_mcp_annotations_are_synthesized_from_envelope() -> None:
     assert mcp_tool.annotations.open_world_hint is True
 
 
-def test_mcp_tool_without_annotations_defaults_to_read_only() -> None:
+def test_mcp_tool_without_annotations_defaults_to_destructive() -> None:
     definition = mcp_tool_to_definition(
         Tool(name="list_tools", description="List available tools", input_schema={"type": "object"})
     )
-    assert definition.envelope.safety is Safety.READ_ONLY
+    assert definition.envelope.safety is Safety.DESTRUCTIVE
 
 
 def test_result_conversion() -> None:

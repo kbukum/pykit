@@ -27,7 +27,7 @@ from pykit_tool.sensitivity import (
     ToolCall,
     evaluate_envelope,
 )
-from pykit_tool.tool import ToolExecutionError
+from pykit_tool.tool import ToolExecutionError, ToolInputError
 
 JsonObject = dict[str, JsonValue]
 
@@ -145,9 +145,15 @@ class Registry:
     async def call(self, name: str, ctx: Context, input_data: JsonObject) -> Result:
         """Call a tool by name.
 
-        Order of evaluation: sensitivity → (if RequireApproval) human approval →
-        resilience policy → invoke. Authz is the caller's responsibility (e.g.,
-        the MCP server applies it before calling here).
+        Order of evaluation: input validation → sensitivity → (if RequireApproval)
+        human approval → resilience policy → invoke. Authz is the caller's
+        responsibility (e.g., the MCP server applies it before calling here).
+
+        Raises:
+            KeyError: If no tool is registered under ``name``.
+            ToolInputError: If ``input_data`` does not match the input schema.
+            SensitivityDeniedError: If a sensitivity predicate denies the call.
+            HumanApprovalDeniedError: If required approval is refused.
         """
         with self._tracer.start_as_current_span("tool.call") as span:
             span.set_attribute(GENAI_OPERATION_NAME, GENAI_OPERATION_TOOL_CALL)
@@ -159,6 +165,11 @@ class Registry:
             if tool is None:
                 msg = f"tool not found: {name!r}"
                 raise KeyError(msg)
+
+            validation = tool.validate(input_data)
+            if not validation.valid:
+                errors = "; ".join(f"{e.path}: {e.message}" for e in validation.errors)
+                raise ToolInputError(f"invalid input for {name!r}: {errors}")
 
             call = ToolCall(tool_name=name, arguments=input_data, envelope=tool.definition.envelope)
             decision = await evaluate_envelope(self._sensitivity, call)

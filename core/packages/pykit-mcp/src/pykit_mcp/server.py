@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from mcp.server import Server, ServerRequestContext
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import principal_components
 from mcp.types import (
     CallToolRequestParams,
     CallToolResult,
@@ -38,6 +40,7 @@ from pykit_tool.context import Context
 from pykit_tool.definition import Definition
 from pykit_tool.registry import HumanApprovalDeniedError, Registry, SensitivityDeniedError
 from pykit_tool.result import Result
+from pykit_tool.sensitivity import HumanApproval, ToolCall
 from pykit_tool.tool import ToolExecutionError
 
 JsonObject = dict[str, JsonValue]
@@ -64,6 +67,7 @@ class ToolAuthorizationRequest:
     tool_name: str
     mcp_name: str
     arguments: JsonObject
+    principal: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +87,7 @@ class ToolAuditEvent:
     outcome: str
     reason: str = ""
     error: str = ""
+    principal: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,19 +129,23 @@ def create_server(
     resources: Iterable[ResourceEntry] | None = None,
     resource_templates: Iterable[ResourceTemplateEntry] | None = None,
     tracer: Tracer | None = None,
+    human_approval: HumanApproval | None = None,
 ) -> Server[Any]:
     """Create an MCP Server backed by a pykit tool registry.
 
     Each tool in the registry is exposed as an MCP tool. Calls are delegated
     to ``registry.call()`` and results are converted to MCP format.
 
+    The caller identity passed to ``tool_authorizer`` and ``decider`` is the
+    authenticated access token's subject (or client id), else ``"anonymous"``.
+
     Args:
         name: Server name reported during MCP initialization.
         version: Server version reported during MCP initialization.
         registry: The pykit tool registry containing tools to expose.
         prefix: Optional prefix prepended to tool names (e.g. ``"myapp_"``).
-        allowed_tools: Optional registry tool-name allow-list. When omitted,
-            all registered tools are exposed.
+        allowed_tools: Registry tool names to expose; an empty list exposes none.
+            When ``None``, all registered tools are exposed.
         tool_authorizer: Optional per-call authorization hook.
         tool_audit_sink: Optional sink that records every tool invocation outcome.
         decider: Optional pykit-authz decider for per-invocation enforcement.
@@ -145,6 +154,8 @@ def create_server(
         prompts: Optional static MCP prompt registrations.
         resources: Optional static MCP resource registrations.
         resource_templates: Optional static MCP resource-template registrations.
+        human_approval: Approver for calls whose decider requires human approval.
+            Without one, those calls are denied.
 
     Returns:
         A configured ``mcp.server.Server`` ready to run.
@@ -160,10 +171,10 @@ def create_server(
     prompt_map = {entry.prompt.name: entry for entry in prompt_entries}
     resource_map = {str(entry.resource.uri): entry for entry in resource_entries}
 
-    allowed = set(allowed_tools or ())
+    allowed = None if allowed_tools is None else frozenset(allowed_tools)
 
     def is_allowed(tool_name: str) -> bool:
-        return not allowed or tool_name in allowed
+        return allowed is None or tool_name in allowed
 
     async def _list_prompts(
         _ctx: ServerRequestContext[Any], _params: PaginatedRequestParams | None
@@ -222,6 +233,8 @@ def create_server(
             outcome = "success"
             reason = ""
             error = ""
+            principal, identity = _caller_identity()
+            hitl_required = False
 
             try:
                 if not is_allowed(tool_name):
@@ -243,19 +256,22 @@ def create_server(
 
                 decision = await _authorize_tool_call(
                     tool_authorizer,
-                    ToolAuthorizationRequest(tool_name=tool_name, mcp_name=name, arguments=input_data),
+                    ToolAuthorizationRequest(
+                        tool_name=tool_name, mcp_name=name, arguments=input_data, principal=principal
+                    ),
                 )
                 if decision.allowed and decider is not None:
                     authz_decision = await decider.decide(
                         DecisionRequest(
-                            principal="mcp",
+                            principal=principal,
                             action="tool:invoke",
                             resource=tool_name,
                             scopes=tuple(tool.definition.envelope.scopes),
-                            context={"mcp_name": name},
+                            context={"mcp_name": name, **identity},
                         )
                     )
                     decision = ToolAuthorizationDecision(authz_decision.allowed, authz_decision.reason)
+                    hitl_required = bool(authz_decision.hitl_required)
                 reason = decision.reason
                 if not decision.allowed:
                     outcome = "denied"
@@ -285,6 +301,19 @@ def create_server(
                     error = error_text
                     return CallToolResult(
                         content=[TextContent(type="text", text=f"validation error: {error_text}")],
+                        is_error=True,
+                    )
+
+                if hitl_required and not (
+                    human_approval is not None
+                    and await human_approval.approve(
+                        ToolCall(tool_name, input_data, tool.definition.envelope)
+                    )
+                ):
+                    outcome = "denied"
+                    reason = "human approval required"
+                    return CallToolResult(
+                        content=[TextContent(type="text", text=_denied_message(reason))],
                         is_error=True,
                     )
 
@@ -347,6 +376,7 @@ def create_server(
                         outcome=outcome,
                         reason=reason,
                         error=error,
+                        principal=principal,
                     ),
                 )
 
@@ -362,6 +392,15 @@ def create_server(
         on_list_resource_templates=_list_resource_templates if resource_template_entries else None,
         on_read_resource=_read_resource if has_resources else None,
     )
+
+
+def _caller_identity() -> tuple[str, dict[str, object]]:
+    """Identify the caller from the request's authenticated access token."""
+    token = get_access_token()
+    if token is None:
+        return "anonymous", {}
+    client_id, issuer, subject = principal_components(token)
+    return subject or client_id, {"client_id": client_id, "issuer": issuer}
 
 
 async def _authorize_tool_call(
