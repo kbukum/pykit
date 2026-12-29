@@ -116,6 +116,55 @@ async def test_grace_period_sigterm_then_sigkill() -> None:
         )
 
 
+async def _group_is_gone(pgid: int) -> bool:
+    for _ in range(100):
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            pass  # macOS reports EPERM while the group holds only unreaped zombies.
+        await asyncio.sleep(0.02)
+    return False
+
+
+@pytest.fixture()
+def spawned(monkeypatch: pytest.MonkeyPatch) -> list[asyncio.subprocess.Process]:
+    procs: list[asyncio.subprocess.Process] = []
+    real_exec = asyncio.create_subprocess_exec
+
+    async def recording_exec(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
+        proc = await real_exec(*args, **kwargs)  # type: ignore[arg-type]
+        procs.append(proc)
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", recording_exec)
+    return procs
+
+
+async def test_cancel_kills_the_process_group(spawned: list[asyncio.subprocess.Process]) -> None:
+    task = asyncio.create_task(run_command(Command(program="sh", args=["-c", "sleep 30 & wait"])))
+    for _ in range(100):
+        if spawned:
+            break
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.1)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await _group_is_gone(spawned[0].pid)
+
+
+async def test_timeout_kills_orphans_holding_output(spawned: list[asyncio.subprocess.Process]) -> None:
+    with pytest.raises(TimeoutError):
+        await run_command(
+            Command(program="sh", args=["-c", "sleep 30 &"]),
+            config=ProcessConfig(timeout=0.5, grace_period=0.5),
+        )
+    assert await _group_is_gone(spawned[0].pid)
+
+
 async def test_default_config_values() -> None:
     cfg = ProcessConfig()
     assert cfg.timeout == 30.0

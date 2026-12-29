@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Kafka producer and consumer start with their default configuration.
 - Messaging no longer loses data on failure: batches are kept until sent, dedup records only successful handling, dead letters are replayable, RabbitMQ failures are dead-lettered, and the provider bridge raises consumer failures with bounded buffering. Consumers stop gracefully and producers connect once under concurrent sends.
 - Chunked transcription passes each chunk's time range to the backend instead of transcribing the whole file per chunk, and reports failed ranges.
+- Cancellation no longer wedges circuit breakers, orphans subprocess groups or leaks worker-pool capacity; `WorkerPool.wait` timeouts leave the task running and finished tasks are evicted.
 
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.

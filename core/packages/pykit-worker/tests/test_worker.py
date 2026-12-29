@@ -196,16 +196,54 @@ class TestPoolTimeout:
         assert "timed out" in result.error
         await pool.shutdown()
 
-    async def test_explicit_wait_timeout(self) -> None:
+    async def test_wait_timeout_leaves_task_running(self) -> None:
+        release = asyncio.Event()
         pool = WorkerPool()
 
-        async def slow() -> None:
-            await asyncio.sleep(10)
+        async def slow() -> str:
+            await release.wait()
+            return "done"
 
         task = await pool.submit("slow", slow)
-        result = await pool.wait(task.id, timeout=0.05)
-        assert result.status == TaskStatus.FAILED
-        assert "timed out" in (result.error or "")
+        with pytest.raises(TimeoutError):
+            await pool.wait(task.id, timeout=0.01)
+        release.set()
+
+        result = await pool.wait(task.id)
+        assert (result.status, result.result) == (TaskStatus.COMPLETED, "done")
+        await pool.shutdown()
+
+    async def test_cancel_before_start_releases_capacity(self) -> None:
+        pool = WorkerPool(PoolConfig(max_workers=1, max_pending_tasks=0))
+
+        async def noop() -> None:
+            return None
+
+        task = await pool.submit("never-started", noop)
+        blocked = asyncio.create_task(pool.submit("second", noop))
+        await pool.cancel(task.id)
+
+        async with asyncio.timeout(1):
+            second = await blocked
+            assert (await pool.wait(second.id)).status == TaskStatus.COMPLETED
+        assert task.status == TaskStatus.CANCELLED
+        assert sum(pool._slot_loads) == 0
+        await pool.shutdown()
+
+    async def test_finished_tasks_are_evicted(self) -> None:
+        pool = WorkerPool(PoolConfig(max_finished_tasks=1))
+
+        async def noop() -> None:
+            return None
+
+        first = await pool.submit("first", noop)
+        await pool.wait(first.id)
+        second = await pool.submit("second", noop)
+        await pool.wait(second.id)
+
+        with pytest.raises(KeyError):
+            await pool.wait(first.id)
+        assert (await pool.wait(second.id)).status == TaskStatus.COMPLETED
         await pool.shutdown()
 
 

@@ -40,6 +40,10 @@ async def run_command(command: Command, config: ProcessConfig | None = None) -> 
     except TimeoutError:
         await _terminate_process(proc, cfg.grace_period)
         raise ProcessTimeoutError(command.display(), cfg.timeout) from None
+    except BaseException:
+        # Cancellation must not orphan the process group.
+        await asyncio.shield(_terminate_process(proc, cfg.grace_period))
+        raise
 
     return ProcessResult(
         exit_code=proc.returncode or 0,
@@ -110,23 +114,18 @@ async def _read_stream(
 
 
 async def _terminate_process(proc: asyncio.subprocess.Process, grace_period: float) -> None:
-    """Send SIGTERM to the process group, then SIGKILL after grace period."""
-    pid = proc.pid
-    if pid is None:
-        return
+    """Send SIGTERM to the process group, then SIGKILL after grace period.
 
-    try:
-        pgid = os.getpgid(pid)
-        os.killpg(pgid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        return
-
-    try:
+    The child leads its own session, so its pid is the group id even after it exits
+    while descendants are still running.
+    """
+    _signal_group(proc.pid, signal.SIGTERM)
+    with contextlib.suppress(TimeoutError):
         await asyncio.wait_for(proc.wait(), timeout=grace_period)
-    except TimeoutError:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(pgid, signal.SIGKILL)
-        try:
-            await asyncio.wait_for(proc.wait(), timeout=1.0)
-        except TimeoutError:
-            proc.kill()
+    _signal_group(proc.pid, signal.SIGKILL)
+    await proc.wait()
+
+
+def _signal_group(pgid: int, sig: signal.Signals) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pgid, sig)
