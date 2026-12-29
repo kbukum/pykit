@@ -8,6 +8,7 @@ from datetime import datetime
 from pykit_git.cli.exec_runner import SubprocessExecutor
 from pykit_git.cli.read import _parse_oid
 from pykit_git.errors import config_not_found, internal_error, ref_not_found
+from pykit_git.operands import require_operand
 from pykit_git.options import CleanOptions, FetchOptions, PushOptions
 from pykit_git.types import Branch, BranchFilter, Remote, Signature, Tag
 
@@ -67,10 +68,13 @@ class ManageBackend:
         return tags
 
     def create_branch(self, name: str, target: str) -> None:
-        self._executor.exec("branch", name, target)
+        require_operand("name", name)
+        require_operand("target", target)
+        self._executor.exec("branch", "--end-of-options", name, target)
 
     def delete_branch(self, name: str) -> None:
-        result = self._executor.run("branch", "-d", name)
+        require_operand("name", name)
+        result = self._executor.run("branch", "-d", "--end-of-options", name)
         if result.returncode != 0:
             stderr = result.stderr.decode(errors="replace")
             if "not found" in stderr or "not a valid" in stderr:
@@ -82,13 +86,16 @@ class ManageBackend:
             )
 
     def create_tag(self, name: str, target: str, message: str) -> None:
+        require_operand("name", name)
+        require_operand("target", target)
         if message:
-            self._executor.exec("tag", "-a", name, target, "-m", message)
+            self._executor.exec("tag", "-a", "-m", message, "--end-of-options", name, target)
             return
-        self._executor.exec("tag", name, target)
+        self._executor.exec("tag", "--end-of-options", name, target)
 
     def delete_tag(self, name: str) -> None:
-        result = self._executor.run("tag", "-d", name)
+        require_operand("name", name)
+        result = self._executor.run("tag", "-d", "--end-of-options", name)
         if result.returncode != 0:
             raise ref_not_found(name)
 
@@ -119,9 +126,7 @@ class ManageBackend:
             args.append("--prune")
         if options.depth is not None:
             args.extend(["--depth", str(options.depth)])
-        args.extend(options.extra_args)
-        args.append(remote)
-        args.extend(options.refspecs)
+        args.extend(_remote_operands(remote, options.refspecs))
         self._executor.exec(*args)
 
     def push(self, remote: str, opts: PushOptions | None = None) -> None:
@@ -129,9 +134,7 @@ class ManageBackend:
         args = ["push"]
         if options.force:
             args.append("--force")
-        args.extend(options.extra_args)
-        args.append(remote)
-        args.extend(options.refspecs)
+        args.extend(_remote_operands(remote, options.refspecs))
         self._executor.exec(*args)
 
     def tracking_branch(self, branch: str) -> str:
@@ -143,19 +146,22 @@ class ManageBackend:
         return f"{remote}/{short}"
 
     def config_get(self, key: str) -> str:
-        result = self._executor.run("config", "--get", key)
+        require_operand("key", key)
+        result = self._executor.run("config", "--get", "--end-of-options", key)
         if result.returncode != 0:
             raise config_not_found(key)
         return result.stdout.decode(errors="replace").strip()
 
     def config_get_all(self, key: str) -> list[str]:
-        result = self._executor.run("config", "--get-all", key)
+        require_operand("key", key)
+        result = self._executor.run("config", "--get-all", "--end-of-options", key)
         if result.returncode != 0:
             return []
         return [line for line in result.stdout.decode(errors="replace").splitlines() if line]
 
     def config_set(self, key: str, value: str) -> None:
-        self._executor.exec("config", key, value)
+        require_operand("key", key)
+        self._executor.exec("config", "--end-of-options", key, value)
 
     def gc(self) -> None:
         self._executor.exec("gc")
@@ -174,7 +180,6 @@ class ManageBackend:
         if options.ignored:
             args.append("-x")
         args.append("-f" if options.force else "-n")
-        args.extend(options.extra_args)
         result = self._executor.run(*args)
         if result.returncode != 0:
             exc = subprocess.CalledProcessError(
@@ -190,3 +195,10 @@ class ManageBackend:
             elif line:
                 cleaned.append(line)
         return cleaned
+
+
+def _remote_operands(remote: str, refspecs: tuple[str, ...]) -> list[str]:
+    require_operand("remote", remote)
+    for refspec in refspecs:
+        require_operand("refspec", refspec)
+    return ["--end-of-options", remote, *refspecs]

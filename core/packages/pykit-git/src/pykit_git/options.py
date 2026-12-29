@@ -7,8 +7,6 @@ from datetime import datetime
 
 from pykit_git.types import Signature
 
-ExtraArgs = tuple[str, ...]
-
 
 @dataclass(frozen=True)
 class LogOptions:
@@ -19,7 +17,6 @@ class LogOptions:
     author_filter: str | None = None
     since: datetime | None = None
     until: datetime | None = None
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -29,7 +26,6 @@ class BlameOptions:
     start_line: int | None = None
     end_line: int | None = None
     ignore_whitespace: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -40,7 +36,6 @@ class CommitOptions:
     committer: Signature | None = None
     sign: bool = False
     amend: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -50,7 +45,6 @@ class FetchOptions:
     prune: bool = False
     depth: int | None = None
     refspecs: tuple[str, ...] = ()
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -59,7 +53,6 @@ class PushOptions:
 
     force: bool = False
     refspecs: tuple[str, ...] = ()
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -69,7 +62,6 @@ class DescribeOptions:
     match: str | None = None
     abbreviated: bool = False
     always: bool = True
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -77,7 +69,6 @@ class GrepOptions:
     """Controls repository grep behavior."""
 
     ignore_case: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -87,7 +78,6 @@ class MergeOptions:
     commit: bool = True
     ff_only: bool = False
     squash: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -96,7 +86,6 @@ class RebaseOptions:
 
     interactive: bool = False
     autosquash: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -105,7 +94,6 @@ class CherryPickOptions:
 
     mainline: int | None = None
     no_commit: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -115,7 +103,6 @@ class CheckoutOptions:
     create: bool = False
     force: bool = False
     detach: bool = False
-    extra_args: ExtraArgs = ()
 
 
 @dataclass(frozen=True)
@@ -125,4 +112,3 @@ class CleanOptions:
     directories: bool = False
     ignored: bool = False
     force: bool = True
-    extra_args: ExtraArgs = ()

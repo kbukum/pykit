@@ -12,6 +12,7 @@ from pykit_git.cli.manage import ManageBackend
 from pykit_git.cli.read import ReadBackend
 from pykit_git.cli.write import WriteBackend
 from pykit_git.errors import detached_head, ref_not_found, repo_not_found, unborn_head
+from pykit_git.operands import require_operand
 from pykit_git.types import Oid, Reference
 
 
@@ -107,10 +108,15 @@ def discover(path: str | Path) -> Backend:
 
 def clone(url: str, path: str | Path) -> Backend:
     """Clone a repository using git CLI."""
+    require_operand("url", url)
     abs_path = Path(path).resolve()
     try:
         subprocess.run(
-            ["git", "clone", url, str(abs_path)], capture_output=True, check=True, text=True, env=git_env()
+            ["git", "clone", "--end-of-options", url, str(abs_path)],
+            capture_output=True,
+            check=True,
+            text=True,
+            env=git_env(),
         )
     except subprocess.CalledProcessError as exc:
         from pykit_git.errors import internal_error

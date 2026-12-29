@@ -65,6 +65,11 @@ def invalid_line_range(start: int, end: int) -> AppError:
     return AppError.invalid_input("line_range", f"invalid line range: start={start} end={end}")
 
 
+def invalid_operand(field: str) -> AppError:
+    """Value that git could read as an option or cannot receive."""
+    return AppError.invalid_input(field, f"{field} must be non-empty, NUL-free and must not start with '-'")
+
+
 def invalid_path(path: str) -> AppError:
     """Invalid repository-relative path."""
     return AppError.invalid_input("path", f"invalid path: {path}")

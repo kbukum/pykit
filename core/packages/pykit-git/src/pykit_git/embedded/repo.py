@@ -15,6 +15,7 @@ from pykit_git.errors import (
     repo_not_found,
     unborn_head,
 )
+from pykit_git.operands import require_operand
 from pykit_git.options import (
     BlameOptions,
     CheckoutOptions,
@@ -285,6 +286,7 @@ def discover(path: str | Path) -> Backend:
 
 def clone(url: str, path: str | Path) -> Backend:
     """Clone a repository into a local path."""
+    require_operand("url", url)
     abs_path = Path(path).resolve()
     try:
         repo = pygit2.clone_repository(url, str(abs_path))
