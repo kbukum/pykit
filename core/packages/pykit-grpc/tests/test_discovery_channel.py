@@ -175,6 +175,29 @@ async def test_discovery_channel_refresh_target_changed():
 
 
 @pytest.mark.asyncio
+async def test_reordered_instances_keep_the_channel_and_removal_drains_it():
+    first = _make_instance("host1", 50051)
+    second = _make_instance("host2", 50052)
+    discovery = MockDiscovery([first, second])
+    channel = DiscoveryChannel(discovery, "test-service", GrpcConfig(insecure=True), drain_timeout=7.0)
+    old = AsyncMock()
+
+    with patch.object(channel, "_create_channel", side_effect=[old, AsyncMock()]):
+        await channel.refresh()
+        discovery.instances = [second, first]
+        await channel.refresh()
+        assert channel.channel is old
+
+        discovery.instances = [second]
+        await channel.refresh()
+        assert channel.channel is not old
+
+        await channel.close()
+
+    old.close.assert_awaited_once_with(grace=7.0)
+
+
+@pytest.mark.asyncio
 async def test_discovery_channel_channel_property():
     """Test that channel property returns the underlying aio.Channel."""
     instance = ServiceInstance(

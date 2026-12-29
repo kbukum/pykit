@@ -140,9 +140,10 @@ class TestPrometheusExtended:
         app = PrometheusMiddleware(app_with_status)
         await app(_make_scope(path=path), _receive, lambda m: _noop())
 
+        label = "<unmatched>" if status == 404 else path
         val = _get_sample_value(
             "http_requests_total",
-            {"method": "GET", "path": path, "status_code": str(status)},
+            {"method": "GET", "path": label, "status_code": str(status)},
         )
         assert val is not None and val >= 1.0
 
@@ -204,7 +205,7 @@ class TestPrometheusExtended:
 
         val = _get_sample_value(
             "http_requests_total",
-            {"method": "GET", "path": path, "status_code": "200"},
+            {"method": "GET", "path": path, "status_code": "500"},
         )
         # Even on exception, the finally block should record metrics
         assert val is not None and val >= 1.0

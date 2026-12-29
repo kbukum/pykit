@@ -205,9 +205,17 @@ class TracingMiddleware:
 
 _http_metrics = HttpMetrics()
 
+_KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"})
+_MAX_RAW_PATHS = 100
+
 
 class PrometheusMiddleware:
-    """ASGI middleware that records HTTP metrics with Prometheus."""
+    """ASGI middleware that records HTTP metrics with Prometheus.
+
+    The ``path`` label is the matched route template (``scope["route"].path``).
+    Without one, unmatched requests are ``<unmatched>`` and at most 100 distinct
+    raw paths are kept before further ones collapse into ``<other>``.
+    """
 
     def __init__(
         self, app: ASGIApp, *, service_name: str = "http.server", metrics_path: str = "/metrics"
@@ -215,18 +223,33 @@ class PrometheusMiddleware:
         del service_name
         self._app = app
         self._metrics_path = metrics_path
+        self._raw_paths: set[str] = set()
+
+    def _path_label(self, scope: Scope, status_code: int) -> str:
+        template = getattr(scope.get("route"), "path", None)
+        if isinstance(template, str):
+            return template
+        if status_code == 404:
+            return "<unmatched>"
+        path = cast("str", scope.get("path", "/"))
+        if path not in self._raw_paths:
+            if len(self._raw_paths) >= _MAX_RAW_PATHS:
+                return "<other>"
+            self._raw_paths.add(path)
+        return path
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
 
-        path = cast("str", scope.get("path", "/"))
-        if path == self._metrics_path:
+        if cast("str", scope.get("path", "/")) == self._metrics_path:
             await self._serve_metrics(send)
             return
 
         method = cast("str", scope.get("method", "GET"))
+        if method not in _KNOWN_METHODS:
+            method = "OTHER"
         start = time.monotonic()
         request_size = 0
         for key, value in scope.get("headers", []):
@@ -234,10 +257,8 @@ class PrometheusMiddleware:
                 with contextlib.suppress(ValueError):
                     request_size = int(value)
                 break
-        if request_size > 0:
-            _http_metrics.record_request_size(method, path, request_size)
 
-        status_code = 200
+        status_code: int | None = None
         response_bytes = 0
 
         async def send_wrapper(message: MutableMapping[str, Any]) -> None:
@@ -252,7 +273,12 @@ class PrometheusMiddleware:
             await self._app(scope, receive, send_wrapper)
         finally:
             duration = time.monotonic() - start
-            _http_metrics.record_response(method, path, status_code, duration, response_bytes)
+            # No response start means the app failed; the server answers 500.
+            status = status_code if status_code is not None else 500
+            path = self._path_label(scope, status)
+            if request_size > 0:
+                _http_metrics.record_request_size(method, path, request_size)
+            _http_metrics.record_response(method, path, status, duration, response_bytes)
 
     async def _serve_metrics(self, send: Send) -> None:
         body = render_metrics()

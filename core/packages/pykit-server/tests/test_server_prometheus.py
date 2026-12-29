@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from prometheus_client import REGISTRY
 
 from pykit_server.middleware import PrometheusMiddleware
@@ -120,3 +121,37 @@ class TestPrometheusMiddleware:
 
 async def _noop():
     pass
+
+
+class TestPrometheusLabels:
+    async def test_routed_requests_use_the_route_template(self) -> None:
+        async def routed(scope, receive, send):
+            scope["route"] = type("Route", (), {"path": "/users/{id}"})()
+            await _simple_app(scope, receive, send)
+
+        await PrometheusMiddleware(routed)(_make_scope(path="/users/42"), _receive, lambda m: _noop())
+
+        labels = {"method": "GET", "path": "/users/{id}", "status_code": "200"}
+        assert _get_sample_value("http_requests_total", labels) is not None
+
+    async def test_unmatched_and_unknown_values_are_bounded(self) -> None:
+        async def missing(scope, receive, send):
+            await send({"type": "http.response.start", "status": 404, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        await PrometheusMiddleware(missing)(
+            _make_scope(method="BREW", path="/random-123"), _receive, lambda m: _noop()
+        )
+
+        labels = {"method": "OTHER", "path": "<unmatched>", "status_code": "404"}
+        assert _get_sample_value("http_requests_total", labels) is not None
+
+    async def test_unhandled_errors_count_as_500(self) -> None:
+        async def boom(scope, receive, send):
+            raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError):
+            await PrometheusMiddleware(boom)(_make_scope(path="/boom-path"), _receive, lambda m: _noop())
+
+        labels = {"method": "GET", "path": "/boom-path", "status_code": "500"}
+        assert _get_sample_value("http_requests_total", labels) is not None

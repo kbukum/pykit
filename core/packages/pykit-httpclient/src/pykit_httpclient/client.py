@@ -18,9 +18,10 @@ from pykit_httpclient.errors import (
     timeout_error,
 )
 from pykit_httpclient.types import Request, Response
-from pykit_resilience import Policy, PolicyConfig
+from pykit_resilience import Policy, PolicyConfig, RetryConfig, RetryExhaustedError, retry
 
 _SENSITIVE_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
+_IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE", "PUT", "DELETE"})
 
 
 class HttpClient:
@@ -39,7 +40,7 @@ class HttpClient:
         applying any desired base URL, timeout, and default header configuration.
         """
         self._config = config
-        self._policy = _build_policy(config.resilience)
+        self._retry, self._policy = _build_policy(config.resilience)
         if client is not None and transport is not None:
             raise ValueError("transport cannot be combined with an injected client")
         if client is not None:
@@ -67,7 +68,10 @@ class HttpClient:
         return self._client.is_closed
 
     async def request(self, req: Request) -> Response:
-        """Execute a full HTTP request with auth, redirects, resilience, and error classification."""
+        """Execute a full HTTP request with auth, redirects, resilience, and error classification.
+
+        Retries apply only to idempotent requests and surface the last ``HttpError``.
+        """
         headers = dict(req.headers)
         auth = req.auth or self._config.auth
         sensitive_headers = set(_SENSITIVE_HEADERS)
@@ -98,7 +102,7 @@ class HttpClient:
                 )
             except httpx.TimeoutException as exc:
                 raise timeout_error(str(exc)) from exc
-            except httpx.ConnectError as exc:
+            except httpx.TransportError as exc:
                 raise connection_error(str(exc)) from exc
 
             result = Response(
@@ -111,9 +115,22 @@ class HttpClient:
                 raise err
             return result
 
-        if self._policy is not None:
-            return await self._policy.execute(execute)
-        return await execute()
+        idempotent = req.method.upper() in _IDEMPOTENT_METHODS if req.idempotent is None else req.idempotent
+
+        async def attempt() -> Response:
+            if self._retry is None or not idempotent:
+                return await execute()
+            try:
+                return await retry(execute, self._retry)
+            except RetryExhaustedError as exc:
+                raise exc.last_error from exc
+
+        if self._policy is None:
+            return await attempt()
+        try:
+            return await self._policy.execute(attempt)
+        except TimeoutError as exc:
+            raise timeout_error("request exceeded the policy timeout") from exc
 
     async def _send_with_redirects(
         self,
@@ -173,14 +190,22 @@ class HttpClient:
             await self._client.aclose()
 
 
-def _build_policy(config: PolicyConfig | None) -> Policy | None:
+def _build_policy(config: PolicyConfig | None) -> tuple[RetryConfig | None, Policy | None]:
+    """Split retry out of the policy so it applies only to idempotent requests."""
     if config is None:
-        return None
+        return None, None
     retry_config = config.retry
     if retry_config is not None and retry_config.retry_if is None:
         retry_config = replace(retry_config, retry_if=is_retryable)
-        config = replace(config, retry=retry_config)
-    return Policy(config)
+    breaker = config.circuit_breaker
+    if breaker is not None and breaker.is_failure is None:
+        # Client errors such as 404 show a healthy server and must not open the circuit.
+        breaker = replace(breaker, is_failure=_is_server_failure)
+    return retry_config, Policy(replace(config, retry=None, circuit_breaker=breaker))
+
+
+def _is_server_failure(err: Exception) -> bool:
+    return is_retryable(err) or not isinstance(err, HttpError)
 
 
 def _origin_tuple(url: httpx.URL) -> tuple[str, str, int | None]:

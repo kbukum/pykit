@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import signal
+from concurrent.futures import ThreadPoolExecutor
 
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
@@ -48,7 +49,7 @@ class BaseServer:
     port:
         TCP port (default ``50051``); ``0`` picks a free port, see ``bound_port``.
     max_workers:
-        Maximum concurrent RPC handlers.
+        Threads for synchronous handlers. Async handlers are not limited by it.
     graceful_shutdown_timeout:
         Seconds to wait for in-flight RPCs during shutdown.
     interceptors:
@@ -96,6 +97,7 @@ class BaseServer:
         self._credentials = credentials
         self._bound_port: int | None = None
         self._server: grpc.aio.Server | None = None
+        self._executor: ThreadPoolExecutor | None = None
         self._health_servicer: health.HealthServicer | None = None
         self._shutdown_event = asyncio.Event()
         self._stop_task: asyncio.Task[None] | None = None
@@ -108,7 +110,11 @@ class BaseServer:
 
     async def start(self) -> None:
         """Create, configure, and start the gRPC server."""
-        self._server = grpc.aio.server(interceptors=self.interceptors)
+        self._executor = ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="grpc-server")
+        self._server = grpc.aio.server(
+            migration_thread_pool=self._executor,
+            interceptors=self.interceptors,
+        )
 
         # Health service
         self._health_servicer = health.HealthServicer()
@@ -165,6 +171,10 @@ class BaseServer:
             )
 
         await self._server.stop(self.graceful_shutdown_timeout)
+        if self._executor is not None:
+            # Running synchronous handlers finish on their own; don't block the loop.
+            self._executor.shutdown(wait=False, cancel_futures=True)
+            self._executor = None
         self._shutdown_event.set()
         self.logger.info("gRPC server stopped")
 

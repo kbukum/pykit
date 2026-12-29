@@ -60,6 +60,7 @@ class DiscoveryComponent:
             self._config = config
             self._pair = None
         self._instance_id: str | None = None
+        self._registration_failed = False
         self._started = False
 
     @property
@@ -93,14 +94,14 @@ class DiscoveryComponent:
             self._pair = create_provider(self._config)
             logger.info("discovery provider created: %s", self._config.provider)
         except Exception:
-            logger.exception("failed to create discovery provider")
+            if self._config.registration.enabled and self._config.registration.required:
+                raise
+            logger.exception("failed to create discovery provider — continuing in degraded mode")
             self._started = True
             return
 
         if self._config.registration.enabled:
             instance = self._config.build_instance()
-            self._instance_id = instance.id
-
             max_retries = max(self._config.registration.max_retries, 1)
             retry_config = RetryConfig(
                 max_attempts=max_retries,
@@ -122,6 +123,7 @@ class DiscoveryComponent:
 
             try:
                 await retry(lambda: pair.registry.register(instance), retry_config)
+                self._instance_id = instance.id
                 logger.info(
                     "registered service %s (%s)",
                     instance.name,
@@ -132,6 +134,7 @@ class DiscoveryComponent:
                     raise RuntimeError(
                         f"discovery: register self after {max_retries} retries: {exc.last_error}"
                     ) from exc.last_error
+                self._registration_failed = True
                 logger.warning(
                     "failed to register with discovery — continuing in degraded mode: %s", exc.last_error
                 )
@@ -152,6 +155,7 @@ class DiscoveryComponent:
             self._pair = None
 
         self._instance_id = None
+        self._registration_failed = False
         self._started = False
 
     async def health(self) -> Health:
@@ -176,6 +180,14 @@ class DiscoveryComponent:
                 name=self.name,
                 status=HealthStatus.DEGRADED,
                 message="provider init failed",
+                timestamp=datetime.now(UTC),
+            )
+
+        if self._registration_failed:
+            return Health(
+                name=self.name,
+                status=HealthStatus.DEGRADED,
+                message="registration failed",
                 timestamp=datetime.now(UTC),
             )
 

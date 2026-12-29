@@ -6,6 +6,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import grpc
+import pytest
 
 from pykit_component import Health, HealthStatus
 from pykit_errors import AppError, InvalidInputError, NotFoundError, ServiceUnavailableError
@@ -53,11 +54,21 @@ class TestGrpcConfig:
 # ── Error mapping: gRPC → AppError ─────────────────────────────────────
 
 
+class _RpcError(grpc.RpcError):
+    def __init__(self, code: grpc.StatusCode, details: str) -> None:
+        super().__init__(details)
+        self._code = code
+        self._details = details
+
+    def code(self) -> grpc.StatusCode:
+        return self._code
+
+    def details(self) -> str:
+        return self._details
+
+
 def _make_rpc_error(code: grpc.StatusCode, details: str = "") -> grpc.RpcError:
-    err = MagicMock()
-    err.code.return_value = code
-    err.details.return_value = details
-    return err
+    return _RpcError(code, details)
 
 
 class TestGrpcErrorToAppError:
@@ -85,6 +96,25 @@ class TestGrpcErrorToAppError:
         err = grpc_error_to_app_error(_make_rpc_error(grpc.StatusCode.DATA_LOSS, "oops"))
         assert isinstance(err, AppError)
         assert not isinstance(err, NotFoundError)
+
+    @pytest.mark.parametrize(
+        ("status", "code", "retryable"),
+        [
+            (grpc.StatusCode.UNAUTHENTICATED, ErrorCode.UNAUTHORIZED, False),
+            (grpc.StatusCode.PERMISSION_DENIED, ErrorCode.FORBIDDEN, False),
+            (grpc.StatusCode.RESOURCE_EXHAUSTED, ErrorCode.RATE_LIMITED, True),
+            (grpc.StatusCode.ALREADY_EXISTS, ErrorCode.ALREADY_EXISTS, False),
+            (grpc.StatusCode.ABORTED, ErrorCode.CONFLICT, False),
+            (grpc.StatusCode.CANCELLED, ErrorCode.CANCELLED, False),
+        ],
+    )
+    def test_status_semantics_survive(
+        self, status: grpc.StatusCode, code: ErrorCode, retryable: bool
+    ) -> None:
+        source = _make_rpc_error(status, "d")
+        err = grpc_error_to_app_error(source)
+        assert (err.code, err.retryable) == (code, retryable)
+        assert err.__cause__ is source
 
     def test_empty_details_not_found(self) -> None:
         err = grpc_error_to_app_error(_make_rpc_error(grpc.StatusCode.NOT_FOUND))
