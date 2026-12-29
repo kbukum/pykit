@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
+import time
 from collections.abc import AsyncIterator
 
 import grpc
@@ -53,5 +56,37 @@ async def test_interceptors_cover_streams_and_keep_sync_health() -> None:
             with pytest.raises(grpc.aio.AioRpcError) as denied_error:
                 await channel.unary_unary("/test.Svc/Denied")(b"")
             assert denied_error.value.code() == grpc.StatusCode.PERMISSION_DENIED
+    finally:
+        await server.stop()
+
+
+async def test_max_workers_bounds_synchronous_handlers() -> None:
+    lock = threading.Lock()
+    running = peak = 0
+
+    def slow(request: bytes, context: grpc.ServicerContext) -> bytes:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        return b""
+
+    class _Slow(BaseServer):
+        async def register_services(self, server: grpc.aio.Server) -> None:
+            handler = grpc.unary_unary_rpc_method_handler(slow)
+            server.add_generic_rpc_handlers(
+                (grpc.method_handlers_generic_handler("test.Slow", {"Call": handler}),)
+            )
+
+    server = _Slow(port=0, insecure=True, max_workers=1)
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{server.bound_port}") as channel:
+            call = channel.unary_unary("/test.Slow/Call")
+            await asyncio.gather(call(b""), call(b""), call(b""))
+        assert peak == 1
     finally:
         await server.stop()
