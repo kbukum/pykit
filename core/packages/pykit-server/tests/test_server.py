@@ -20,9 +20,6 @@ BaseServer = functools.partial(_BaseServer, insecure=True)
 async def test_server_start_stop() -> None:
     """Server should start, respond to health checks, and stop gracefully."""
     server = BaseServer(port=0)
-    # Use port 0 to let OS assign a free port
-    # BaseServer binds to host:port, so we need a known port for testing
-    server.port = 50199  # Use a high port unlikely to conflict
     await server.start()
     assert server.health_servicer is not None
     await server.stop()
@@ -31,10 +28,10 @@ async def test_server_start_stop() -> None:
 @pytest.mark.asyncio
 async def test_server_health_check() -> None:
     """Health check should return SERVING after start."""
-    server = BaseServer(port=50198)
+    server = BaseServer(port=0)
     await server.start()
     try:
-        async with grpc.aio.insecure_channel("localhost:50198") as channel:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{server.bound_port}") as channel:
             stub = health_pb2_grpc.HealthStub(channel)
             response = await stub.Check(health_pb2.HealthCheckRequest(service=""))
             assert response.status == health_pb2.HealthCheckResponse.SERVING
@@ -45,10 +42,10 @@ async def test_server_health_check() -> None:
 @pytest.mark.asyncio
 async def test_set_service_status() -> None:
     """set_service_status should update health for named services."""
-    server = BaseServer(port=50197)
+    server = BaseServer(port=0)
     await server.start()
     try:
-        async with grpc.aio.insecure_channel("localhost:50197") as channel:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{server.bound_port}") as channel:
             stub = health_pb2_grpc.HealthStub(channel)
 
             server.set_service_status("my-service", serving=True)
@@ -84,7 +81,7 @@ async def test_set_service_status_noop_before_start() -> None:
 @pytest.mark.asyncio
 async def test_run_starts_and_waits_for_shutdown(self: None = None) -> None:
     """run() should call start(), install signal handlers, and wait for shutdown (lines 92-100)."""
-    server = BaseServer(port=50196)
+    server = BaseServer(port=0)
 
     with (
         patch.object(server, "start", new_callable=AsyncMock) as mock_start,
@@ -101,7 +98,7 @@ async def test_run_starts_and_waits_for_shutdown(self: None = None) -> None:
 @pytest.mark.asyncio
 async def test_install_signal_handlers() -> None:
     """_install_signal_handlers should add handlers for SIGINT and SIGTERM (lines 98-100)."""
-    server = BaseServer(port=50195)
+    server = BaseServer(port=0)
     await server.start()
     try:
         server._install_signal_handlers()
@@ -150,7 +147,7 @@ async def test_health_unhealthy_before_start() -> None:
 @pytest.mark.asyncio
 async def test_health_healthy_when_running() -> None:
     """health() should return HEALTHY when server is started and running."""
-    server = BaseServer(port=50194)
+    server = BaseServer(port=0)
     await server.start()
     try:
         h = await server.health()
@@ -163,7 +160,7 @@ async def test_health_healthy_when_running() -> None:
 @pytest.mark.asyncio
 async def test_health_unhealthy_after_stop() -> None:
     """health() should return UNHEALTHY after server is stopped."""
-    server = BaseServer(port=50193)
+    server = BaseServer(port=0)
     await server.start()
     await server.stop()
     h = await server.health()
