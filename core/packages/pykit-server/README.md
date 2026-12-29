@@ -59,7 +59,7 @@ Recommended order is tracing -> logging -> auth -> validation -> handler -> metr
 - **`LoggingInterceptor`**, **`ErrorHandlingInterceptor`**, and **`MetricsInterceptor`** for gRPC transport concerns.
 - **`TenantInterceptor`**, **`TenantMiddleware`**, and tenant helpers such as `get_tenant()` and `require_tenant()`.
 - **`TracingMiddleware`**, **`PrometheusMiddleware`**, **`RateLimiter`**, and **`RateLimitMiddleware`** for ASGI applications.
-- **`ip_based_key()`** and **`user_based_key()`** helpers for rate-limit key selection.
+- **`ip_based_key()`**, **`trusted_proxy_key()`**, and **`user_based_key()`** helpers for rate-limit key selection. `ip_based_key` uses the peer address; behind a reverse proxy pass `trusted_proxy_key(["10.0.0.0/8"])` so only your proxies' `X-Forwarded-For` is honored.
 
 ## Security notes
 

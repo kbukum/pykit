@@ -13,6 +13,7 @@ from pykit_server.middleware import (
     TenantMiddleware,
     TracingMiddleware,
     ip_based_key,
+    trusted_proxy_key,
     user_based_key,
 )
 from pykit_server.middleware import (
@@ -47,5 +48,6 @@ __all__ = [
     "ip_based_key",
     "require_tenant",
     "set_tenant",
+    "trusted_proxy_key",
     "user_based_key",
 ]

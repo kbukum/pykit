@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from mcp import Client
+from mcp.shared.exceptions import MCPError
 from mcp.types import (
     GetPromptResult,
     Prompt,
@@ -62,7 +63,8 @@ async def test_allowed_missing_validation_and_tool_error_branches() -> None:
         invalid = await session.call_tool("greet", {})
         assert invalid.is_error and "validation error" in invalid.content[0].text
         failed = await session.call_tool("fail_tool", {})
-        assert failed.is_error and "intentional error" in failed.content[0].text
+        assert failed.is_error and "fail_tool" in failed.content[0].text
+        assert "intentional error" not in failed.content[0].text
 
     server = create_server("test", "0.1.0", reg(greet))
     async with Client(server) as client:
@@ -98,6 +100,33 @@ async def test_output_schema_result_limit_and_input_limit() -> None:
         session = client.session
         invalid_output = await session.call_tool("bad_output", {})
         assert invalid_output.is_error and "output validation error" in invalid_output.content[0].text
+
+
+@pytest.mark.asyncio
+async def test_exception_text_never_reaches_the_client() -> None:
+    def authorizer(_request: object) -> bool:
+        raise RuntimeError("secret-policy-dsn")
+
+    def broken(_uri: str) -> ReadResourceResult:
+        raise RuntimeError("secret-resource-path")
+
+    events: list[ToolAuditEvent] = []
+    server = create_server(
+        "test",
+        "0.1.0",
+        reg(greet),
+        tool_authorizer=authorizer,
+        tool_audit_sink=events.append,
+        resources=[ResourceEntry(resource=Resource(uri="memo://x", name="x"), handler=broken)],
+    )
+    async with Client(server) as client:
+        denied = await client.session.call_tool("greet", {"name": "x"})
+        with pytest.raises(MCPError) as resource_error:
+            await client.session.read_resource("memo://x")
+
+    assert denied.is_error and "secret" not in denied.content[0].text
+    assert "secret" not in str(resource_error.value)
+    assert "secret-policy-dsn" in events[0].error
 
 
 @pytest.mark.asyncio
