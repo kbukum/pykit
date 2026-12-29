@@ -404,3 +404,23 @@ class TestSetupLoggingOTLPIntegration:
         assert setup_mod._logging_state.otlp_bridge is not None
         # Cleanup
         setup_mod._logging_state.otlp_bridge = None
+
+
+def test_http_bridge_exports_to_the_logs_path() -> None:
+    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+    from opentelemetry.sdk._logs.export import LogRecordExportResult
+
+    exported: list[tuple[str, int]] = []
+
+    def record(self: OTLPLogExporter, batch: list[object]) -> LogRecordExportResult:
+        exported.append((self._endpoint, len(batch)))
+        return LogRecordExportResult.SUCCESS
+
+    with patch.object(OTLPLogExporter, "export", record):
+        bridge = OTLPLogBridge(
+            OTLPConfig(enabled=True, protocol="http", endpoint="http://collector:4318"), "svc"
+        )
+        bridge.emit("info", "hello", {"k": "v"})
+        bridge.shutdown()
+
+    assert exported == [("http://collector:4318/v1/logs", 1)]

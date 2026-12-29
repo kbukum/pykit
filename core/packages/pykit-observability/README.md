@@ -15,9 +15,10 @@ from pykit_observability import (
     trace_operation, get_meter, OperationMetrics,
 )
 
-# Initialize tracing and metrics
-setup_tracing(TracerConfig(service_name="orders", sample_rate=0.8))
-setup_metrics(MeterConfig(service_name="orders"))
+# Initialize tracing and metrics. An endpoint exports over OTLP/HTTP; without one,
+# spans print to the console and metrics are not exported.
+setup_tracing(TracerConfig(service_name="orders", sample_rate=0.8, endpoint="http://collector:4318"))
+setup_metrics(MeterConfig(service_name="orders", endpoint="http://collector:4318"))
 
 # Health monitoring
 health = ServiceHealth("orders", version="1.2.0")

@@ -11,6 +11,7 @@ from typing import Any
 from opentelemetry import trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor
 from opentelemetry.sdk.trace.sampling import (
     ALWAYS_OFF,
     ALWAYS_ON,
@@ -19,6 +20,7 @@ from opentelemetry.sdk.trace.sampling import (
 )
 
 from pykit_observability.config import TracerConfig
+from pykit_observability.exporters import OtlpExporterConfig, create_span_exporter
 
 _setup_lock = threading.Lock()
 
@@ -35,25 +37,32 @@ def _build_provider(config: TracerConfig) -> TracerProvider:
     resource = Resource.create({"service.name": config.service_name})
 
     sampler: Sampler
-    if config.sample_rate >= 1.0:
-        sampler = ALWAYS_ON
-    elif config.sample_rate <= 0:
+    if not config.enabled or config.sample_rate <= 0:
         sampler = ALWAYS_OFF
+    elif config.sample_rate >= 1.0:
+        sampler = ALWAYS_ON
     else:
         sampler = TraceIdRatioBased(config.sample_rate)
 
     provider = TracerProvider(resource=resource, sampler=sampler)
+    if not config.enabled:
+        return provider
 
-    if not getattr(config, "otlp_endpoint", None) and not getattr(config, "exporter", None):
-        from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
-
+    if config.endpoint:
+        exporter = create_span_exporter(OtlpExporterConfig(endpoint=config.endpoint))
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+    else:
         provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
 
     return provider
 
 
 def setup_tracing(config: TracerConfig) -> TracerProvider:
-    """Configure and set the global OTel tracer provider. Idempotent — safe to call multiple times."""
+    """Configure and set the global OTel tracer provider. Idempotent — safe to call multiple times.
+
+    Spans are exported over OTLP/HTTP to ``endpoint``, or printed to the console
+    when it is empty.
+    """
     with _setup_lock:
         if _tracing_state.tracer_provider is not None:
             return _tracing_state.tracer_provider

@@ -7,9 +7,11 @@ from dataclasses import dataclass
 
 from opentelemetry import metrics
 from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
 
 from pykit_observability.config import MeterConfig
+from pykit_observability.exporters import OtlpExporterConfig, create_metric_exporter
 
 _setup_lock = threading.Lock()
 
@@ -23,22 +25,33 @@ _metrics_state = _MetricsState()
 
 
 def setup_metrics(config: MeterConfig) -> MeterProvider:
-    """Configure and set the global OTel meter provider. Idempotent — safe to call multiple times."""
+    """Configure and set the global OTel meter provider. Idempotent — safe to call multiple times.
+
+    Metrics are exported over OTLP/HTTP every ``export_interval`` seconds when
+    ``endpoint`` is set; without one, or when disabled, nothing is exported.
+    """
     with _setup_lock:
         if _metrics_state.meter_provider is not None:
             return _metrics_state.meter_provider
         resource = Resource.create({"service.name": config.service_name})
-        provider = MeterProvider(resource=resource)
+        readers = []
+        if config.enabled and config.endpoint:
+            exporter = create_metric_exporter(OtlpExporterConfig(endpoint=config.endpoint))
+            readers.append(
+                PeriodicExportingMetricReader(exporter, export_interval_millis=config.export_interval * 1000)
+            )
+        provider = MeterProvider(resource=resource, metric_readers=readers)
         metrics.set_meter_provider(provider)
         _metrics_state.meter_provider = provider
         return provider
 
 
 def reset_metrics() -> None:
-    """Reset to NoOp provider. Intended for test teardown only."""
+    """Shut down the configured provider so setup can run again. For test teardown only."""
     with _setup_lock:
-        metrics.set_meter_provider(metrics.ProxyMeterProvider())  # type: ignore[attr-defined]  # ProxyMeterProvider exists at runtime but is not in type stubs
-        _metrics_state.meter_provider = None
+        provider, _metrics_state.meter_provider = _metrics_state.meter_provider, None
+    if provider is not None:
+        provider.shutdown()
 
 
 def get_meter(name: str) -> metrics.Meter:

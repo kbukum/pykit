@@ -1,9 +1,10 @@
-"""OTLP HTTP/JSON exporters for OpenTelemetry (avoids gRPC protobuf conflicts)."""
+"""OTLP/HTTP exporters for OpenTelemetry (avoids gRPC protobuf conflicts)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import MetricExporter, PeriodicExportingMetricReader
@@ -22,13 +23,10 @@ except ImportError:
 
 @dataclass
 class OtlpExporterConfig:
-    """Configuration for OTLP HTTP/JSON exporters."""
+    """Configuration for OTLP/HTTP (protobuf) exporters."""
 
     endpoint: str = "http://localhost:4318"
-    """OTLP HTTP endpoint (e.g., http://localhost:4318)."""
-
-    protocol: str = "http/json"
-    """Protocol: 'http/json' or 'http/protobuf'. Default is 'http/json'."""
+    """Collector base URL; ``/v1/traces`` or ``/v1/metrics`` is appended when it has no path."""
 
     headers: dict[str, str] | None = None
     """Custom HTTP headers to include in exporter requests."""
@@ -41,9 +39,6 @@ class OtlpExporterConfig:
 
     def __post_init__(self) -> None:
         """Validate configuration."""
-        if self.protocol not in ("http/json", "http/protobuf"):
-            msg = f"protocol must be 'http/json' or 'http/protobuf', got {self.protocol!r}"
-            raise ValueError(msg)
         if self.timeout <= 0:
             msg = "timeout must be positive"
             raise ValueError(msg)
@@ -52,18 +47,7 @@ class OtlpExporterConfig:
             raise ValueError(msg)
 
 
-def create_span_exporter(config: OtlpExporterConfig) -> SpanExporter:
-    """Create an OTLP span exporter with HTTP transport.
-
-    Args:
-        config: OtlpExporterConfig with endpoint, headers, timeout, etc.
-
-    Returns:
-        OTLPSpanExporter configured for HTTP/JSON protocol.
-
-    Raises:
-        ImportError: If opentelemetry-exporter-otlp-proto-http is not installed.
-    """
+def _exporter_kwargs(config: OtlpExporterConfig, signal_path: str) -> dict[str, Any]:
     if not OTLP_HTTP_AVAILABLE:
         msg = (
             "opentelemetry-exporter-otlp-proto-http is not installed. "
@@ -71,10 +55,11 @@ def create_span_exporter(config: OtlpExporterConfig) -> SpanExporter:
         )
         raise ImportError(msg)
 
-    kwargs: dict[str, Any] = {
-        "endpoint": config.endpoint,
-        "timeout": int(config.timeout * 1000),  # Convert to milliseconds
-    }
+    # The exporter uses a given endpoint verbatim, so the signal path is added here.
+    parts = urlsplit(config.endpoint)
+    if parts.path in ("", "/"):
+        parts = parts._replace(path=signal_path)
+    kwargs: dict[str, Any] = {"endpoint": urlunsplit(parts), "timeout": config.timeout}
 
     if config.headers:
         kwargs["headers"] = config.headers
@@ -84,43 +69,37 @@ def create_span_exporter(config: OtlpExporterConfig) -> SpanExporter:
 
         kwargs["compression"] = Compression.Gzip
 
-    # http/json is default for OTLPSpanExporter; no explicit protocol param needed
-    return OTLPSpanExporter(**kwargs)
+    return kwargs
+
+
+def create_span_exporter(config: OtlpExporterConfig) -> SpanExporter:
+    """Create an OTLP/HTTP span exporter.
+
+    Args:
+        config: OtlpExporterConfig with endpoint, headers, timeout, etc.
+
+    Returns:
+        A configured ``OTLPSpanExporter``.
+
+    Raises:
+        ImportError: If opentelemetry-exporter-otlp-proto-http is not installed.
+    """
+    return OTLPSpanExporter(**_exporter_kwargs(config, "/v1/traces"))
 
 
 def create_metric_exporter(config: OtlpExporterConfig) -> MetricExporter:
-    """Create an OTLP metric exporter with HTTP transport.
+    """Create an OTLP/HTTP metric exporter.
 
     Args:
         config: OtlpExporterConfig with endpoint, headers, timeout, etc.
 
     Returns:
-        OTLPMetricExporter configured for HTTP/JSON protocol.
+        A configured ``OTLPMetricExporter``.
 
     Raises:
         ImportError: If opentelemetry-exporter-otlp-proto-http is not installed.
     """
-    if not OTLP_HTTP_AVAILABLE:
-        msg = (
-            "opentelemetry-exporter-otlp-proto-http is not installed. "
-            "Install it with: pip install opentelemetry-exporter-otlp-proto-http"
-        )
-        raise ImportError(msg)
-
-    kwargs: dict[str, Any] = {
-        "endpoint": config.endpoint,
-        "timeout": int(config.timeout * 1000),  # Convert to milliseconds
-    }
-
-    if config.headers:
-        kwargs["headers"] = config.headers
-
-    if config.compression:
-        from opentelemetry.exporter.otlp.proto.http import Compression
-
-        kwargs["compression"] = Compression.Gzip
-
-    return OTLPMetricExporter(**kwargs)
+    return OTLPMetricExporter(**_exporter_kwargs(config, "/v1/metrics"))
 
 
 def setup_otlp_tracing(
