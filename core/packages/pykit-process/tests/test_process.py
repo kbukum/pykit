@@ -122,6 +122,8 @@ async def _group_is_gone(pgid: int) -> bool:
             os.killpg(pgid, 0)
         except ProcessLookupError:
             return True
+        except PermissionError:
+            pass  # macOS reports EPERM while the group holds only unreaped zombies.
         await asyncio.sleep(0.02)
     return False
 
