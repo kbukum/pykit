@@ -35,6 +35,7 @@ class RabbitMqConfig(BrokerConfig):
     exclusive: bool = False
     auto_ack: bool = False
     publisher_confirms: bool = True
+    dead_letter_suffix: str = ".dlq"
     connection_name: str = ""
     username: str = field(default="", repr=False)
     password: str = field(default="", repr=False)

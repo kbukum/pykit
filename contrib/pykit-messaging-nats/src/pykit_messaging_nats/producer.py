@@ -45,25 +45,27 @@ class NatsProducer:
         config.validate()
         self._config = config
         self._client: _NatsClient | None = None
+        self._lock = asyncio.Lock()
 
     async def start(self) -> None:
         """Connect to NATS."""
-        if self._client is not None:
-            return
-        nats = _import_nats()
-        kwargs: dict[str, object] = {
-            "servers": self._config.servers(),
-            "connect_timeout": self._config.connect_timeout,
-            "max_reconnect_attempts": self._config.retries,
-            "reconnect_time_wait": self._config.reconnect_time_wait,
-            "allow_reconnect": self._config.allow_reconnect,
-        }
-        if self._config.token:
-            kwargs["token"] = self._config.token
-        if self._config.username:
-            kwargs["user"] = self._config.username
-            kwargs["password"] = self._config.password
-        self._client = await nats.connect(**kwargs)
+        async with self._lock:
+            if self._client is not None:
+                return
+            nats = _import_nats()
+            kwargs: dict[str, object] = {
+                "servers": self._config.servers(),
+                "connect_timeout": self._config.connect_timeout,
+                "max_reconnect_attempts": self._config.retries,
+                "reconnect_time_wait": self._config.reconnect_time_wait,
+                "allow_reconnect": self._config.allow_reconnect,
+            }
+            if self._config.token:
+                kwargs["token"] = self._config.token
+            if self._config.username:
+                kwargs["user"] = self._config.username
+                kwargs["password"] = self._config.password
+            self._client = await nats.connect(**kwargs)
 
     async def send(
         self,
@@ -82,7 +84,9 @@ class NatsProducer:
 
     async def send_event(self, topic: str, event: Event) -> None:
         """Serialize and publish an event."""
-        await self.send(topic, event.to_json(), key=event.id, headers={"event-type": event.type})
+        await self.send(
+            topic, event.to_json(), key=event.id, headers={"message-id": event.id, "event-type": event.type}
+        )
 
     async def send_json(self, topic: str, data: JsonValue, key: str | None = None) -> None:
         """Serialize and publish JSON."""

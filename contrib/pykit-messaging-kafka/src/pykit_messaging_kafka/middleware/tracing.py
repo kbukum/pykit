@@ -58,7 +58,8 @@ def TracingHandler(
             "messaging.destination": msg.topic,
         }
         if messaging_system == "kafka":
-            attrs["messaging.kafka.partition"] = msg.partition
+            if msg.partition is not None:
+                attrs["messaging.kafka.partition"] = msg.partition
             attrs["messaging.kafka.message.key"] = msg.key or ""
 
         with start_span(

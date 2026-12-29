@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from pykit_errors import AppError
 from pykit_messaging.protocols import MessageProducer
 from pykit_messaging.types import Message
-from pykit_util import JsonCodec
 
-_SENSITIVE_HEADER_PARTS = (
+_SENSITIVE_PARTS = (
     "authorization",
     "cookie",
     "token",
@@ -19,8 +19,13 @@ _SENSITIVE_HEADER_PARTS = (
     "api-key",
     "apikey",
 )
-_MAX_DLQ_PAYLOAD_CHARS = 4096
+_MAX_ERROR_CHARS = 4096
 _REDACTED = "<redacted>"
+_PREFIX = "x-dead-letter-"
+_ORIGINAL_TOPIC = f"{_PREFIX}original-topic"
+_ERROR = f"{_PREFIX}error"
+_RETRY_COUNT = f"{_PREFIX}retry-count"
+_TIMESTAMP = f"{_PREFIX}timestamp"
 
 
 @dataclass(frozen=True)
@@ -30,20 +35,43 @@ class DeadLetterConfig:
     suffix: str = ".dlq"
 
 
-@dataclass
+@dataclass(frozen=True)
 class DeadLetterEnvelope:
-    """Envelope written to the DLQ topic."""
+    """A dead-letter message decoded for inspection or replay."""
 
     original_topic: str
     error: str
     retry_count: int
     timestamp: str
+    key: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
-    payload: str = ""
+    payload: bytes = b""
+
+    @classmethod
+    def from_message(cls, msg: Message) -> DeadLetterEnvelope:
+        """Decode a message consumed from a dead-letter topic."""
+        topic = msg.headers.get(_ORIGINAL_TOPIC)
+        if not topic:
+            raise AppError.invalid_input("headers", "message is not a dead letter")
+        retry_count = msg.headers.get(_RETRY_COUNT, "")
+        return cls(
+            original_topic=topic,
+            error=msg.headers.get(_ERROR, ""),
+            retry_count=int(retry_count) if retry_count.isdigit() else 0,
+            timestamp=msg.headers.get(_TIMESTAMP, ""),
+            key=msg.key,
+            headers={k: v for k, v in msg.headers.items() if not k.startswith(_PREFIX)},
+            payload=msg.value,
+        )
 
 
 class DeadLetterProducer:
-    """Routes terminally failed messages to a dead-letter topic."""
+    """Routes terminally failed messages to a dead-letter topic.
+
+    The payload and key are kept verbatim so the message can be replayed; give
+    dead-letter topics the same access controls as their source. Credential headers
+    are dropped and error text is redacted.
+    """
 
     def __init__(
         self,
@@ -54,64 +82,42 @@ class DeadLetterProducer:
         self._config = config or DeadLetterConfig()
 
     async def send(self, msg: Message, error: Exception) -> None:
-        """Send a failed message envelope to the dead-letter queue."""
-        retry_count = 0
-        rc = msg.headers.get("x-retry-count", "")
-        if rc.isdigit():
-            retry_count = int(rc)
-
-        envelope = DeadLetterEnvelope(
-            original_topic=msg.topic,
-            error=_sanitize_summary(str(error)),
-            retry_count=retry_count,
-            timestamp=datetime.now(UTC).isoformat(),
-            headers=_redact_headers(msg.headers),
-            payload=_payload_summary(msg.value),
-        )
-        payload = JsonCodec[dict[str, object]]().encode(
+        """Send a failed message to the dead-letter topic."""
+        retry_count = msg.headers.get("x-retry-count", "")
+        headers = {
+            name: value
+            for name, value in msg.headers.items()
+            if not (_is_sensitive(name) or _is_sensitive(value))
+        }
+        headers.update(
             {
-                "original_topic": envelope.original_topic,
-                "error": envelope.error,
-                "retry_count": envelope.retry_count,
-                "timestamp": envelope.timestamp,
-                "headers": envelope.headers,
-                "payload": envelope.payload,
+                _ORIGINAL_TOPIC: msg.topic,
+                _ERROR: _summarize_error(str(error)),
+                _RETRY_COUNT: retry_count if retry_count.isdigit() else "0",
+                _TIMESTAMP: datetime.now(UTC).isoformat(),
             }
         )
+        await self._producer.send(msg.topic + self._config.suffix, msg.value, key=msg.key, headers=headers)
 
+    async def replay(self, msg: Message) -> None:
+        """Republish a dead-letter message to its original topic."""
+        envelope = DeadLetterEnvelope.from_message(msg)
         await self._producer.send(
-            msg.topic + self._config.suffix,
-            value=payload,
-            key=msg.key or "dlq",
+            envelope.original_topic,
+            envelope.payload,
+            key=envelope.key,
+            headers=envelope.headers or None,
         )
 
 
-def _redact_headers(headers: dict[str, str]) -> dict[str, str]:
-    return {
-        key: (_REDACTED if _is_sensitive(key) or _is_sensitive(value) else value)
-        for key, value in headers.items()
-    }
-
-
-def _sanitize_summary(value: str) -> str:
+def _summarize_error(value: str) -> str:
     if _is_sensitive(value):
         return _REDACTED
-    return _truncate(value)
-
-
-def _payload_summary(value: bytes) -> str:
-    text = value.decode(errors="replace")
-    if _is_sensitive(text):
-        return _REDACTED
-    return _truncate(text)
-
-
-def _truncate(value: str) -> str:
-    if len(value) <= _MAX_DLQ_PAYLOAD_CHARS:
+    if len(value) <= _MAX_ERROR_CHARS:
         return value
-    return value[:_MAX_DLQ_PAYLOAD_CHARS] + "…"
+    return value[:_MAX_ERROR_CHARS] + "…"
 
 
 def _is_sensitive(value: str) -> bool:
     lowered = value.lower()
-    return any(part in lowered for part in _SENSITIVE_HEADER_PARTS)
+    return any(part in lowered for part in _SENSITIVE_PARTS)

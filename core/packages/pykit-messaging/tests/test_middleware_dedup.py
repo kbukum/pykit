@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from unittest.mock import patch
+
+import pytest
 
 from pykit_messaging.handler import FuncHandler, MessageHandlerProtocol
 from pykit_messaging.middleware.dedup import DedupConfig, DedupHandler, dedup
@@ -73,6 +76,58 @@ class TestDedupHandler:
         await handler.handle(msg3)
 
         assert len(received) == 2
+
+    async def test_messages_without_identity_are_not_deduplicated(self) -> None:
+        received: list[Message] = []
+        handler = DedupHandler(_collecting_handler(received))
+        msg = Message(key=None, value=b"v", topic="t", partition=None, offset=None)
+
+        await handler.handle(msg)
+        await handler.handle(msg)
+
+        assert len(received) == 2
+
+    async def test_failed_handling_is_not_marked_seen(self) -> None:
+        attempts = 0
+
+        async def flaky(_msg: Message) -> None:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("boom")
+
+        handler = DedupHandler(FuncHandler(flaky))
+        msg = _make_msg(headers={"message-id": "m1"})
+
+        with pytest.raises(RuntimeError):
+            await handler.handle(msg)
+        await handler.handle(msg)
+        await handler.handle(msg)
+
+        assert attempts == 2
+
+    async def test_concurrent_duplicate_waits_for_the_first_outcome(self) -> None:
+        release = asyncio.Event()
+        attempts = 0
+
+        async def slow(_msg: Message) -> None:
+            nonlocal attempts
+            attempts += 1
+            await release.wait()
+            if attempts == 1:
+                raise RuntimeError("boom")
+
+        handler = DedupHandler(FuncHandler(slow))
+        msg = _make_msg(headers={"message-id": "m1"})
+        first = asyncio.create_task(handler.handle(msg))
+        second = asyncio.create_task(handler.handle(msg))
+        await asyncio.sleep(0)
+        release.set()
+
+        with pytest.raises(RuntimeError):
+            await first
+        await second
+        assert attempts == 2
 
     async def test_custom_key_func(self) -> None:
         received: list[Message] = []

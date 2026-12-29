@@ -42,26 +42,28 @@ class NatsConsumer:
         self._client: _NatsClient | None = None
         self._subscriptions: list[object] = []
         self._closed = asyncio.Event()
+        self._lock = asyncio.Lock()
 
     async def start(self) -> None:
         """Connect to NATS."""
-        if self._client is not None:
-            return
-        nats = _import_nats()
-        kwargs: dict[str, object] = {
-            "servers": self._config.servers(),
-            "connect_timeout": self._config.connect_timeout,
-            "max_reconnect_attempts": self._config.retries,
-            "reconnect_time_wait": self._config.reconnect_time_wait,
-            "allow_reconnect": self._config.allow_reconnect,
-        }
-        if self._config.token:
-            kwargs["token"] = self._config.token
-        if self._config.username:
-            kwargs["user"] = self._config.username
-            kwargs["password"] = self._config.password
-        self._client = await nats.connect(**kwargs)
-        self._closed.clear()
+        async with self._lock:
+            if self._client is not None:
+                return
+            nats = _import_nats()
+            kwargs: dict[str, object] = {
+                "servers": self._config.servers(),
+                "connect_timeout": self._config.connect_timeout,
+                "max_reconnect_attempts": self._config.retries,
+                "reconnect_time_wait": self._config.reconnect_time_wait,
+                "allow_reconnect": self._config.allow_reconnect,
+            }
+            if self._config.token:
+                kwargs["token"] = self._config.token
+            if self._config.username:
+                kwargs["user"] = self._config.username
+                kwargs["password"] = self._config.password
+            self._client = await nats.connect(**kwargs)
+            self._closed.clear()
 
     async def subscribe(self, topics: list[str]) -> None:
         """Set NATS subjects consumed by this consumer."""
@@ -127,6 +129,8 @@ def _to_message(raw_message: object, topic: str = "") -> Message:
     message = cast("_NatsRawMessage", raw_message)
     headers = _headers_to_dict(message.headers)
     key = headers.pop("message-key", None)
+    if "Nats-Msg-Id" in headers:
+        headers.setdefault("message-id", headers["Nats-Msg-Id"])
     # Use logical topic name if provided (when consuming via subject_prefix).
     # Fall back to broker subject if topic not specified (e.g., direct subject subscriptions).
     msg_topic = topic if topic else message.subject
@@ -134,8 +138,8 @@ def _to_message(raw_message: object, topic: str = "") -> Message:
         key=key,
         value=message.data,
         topic=msg_topic,
-        partition=0,
-        offset=0,
+        partition=None,
+        offset=None,
         timestamp=datetime.now(UTC),
         headers=headers,
     )

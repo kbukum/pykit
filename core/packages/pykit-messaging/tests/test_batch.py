@@ -136,3 +136,42 @@ class TestBatchProducer:
             assert broker._queues["batch-topic"].qsize() == 0
         finally:
             await batch.close()
+
+
+class _FlakyProducer:
+    def __init__(self, failures: int) -> None:
+        self.failures = failures
+        self.batches: list[list[bytes]] = []
+        self.sent = asyncio.Event()
+
+    async def send_batch(self, messages: list[Message]) -> None:
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("broker down")
+        self.batches.append([m.value for m in messages])
+        self.sent.set()
+
+
+class TestBatchProducerFailures:
+    async def test_failed_flush_keeps_accepted_messages(self) -> None:
+        sink = _FlakyProducer(failures=1)
+        batch = BatchProducer(sink, "t", BatchConfig(max_size=2, max_wait=0))  # type: ignore[arg-type]
+        await batch.send(_make_msg(value=b"a"))
+
+        with pytest.raises(ConnectionError):
+            await batch.send(_make_msg(value=b"b"))
+        await batch.send(_make_msg(value=b"b"))
+
+        assert sink.batches == [[b"a", b"b"]]
+        await batch.close()
+
+    async def test_timer_survives_a_failed_flush(self) -> None:
+        sink = _FlakyProducer(failures=1)
+        batch = BatchProducer(sink, "t", BatchConfig(max_size=100, max_wait=0.01))  # type: ignore[arg-type]
+        await batch.send(_make_msg(value=b"a"))
+
+        async with asyncio.timeout(1):
+            await sink.sent.wait()
+
+        assert sink.batches == [[b"a"]]
+        await batch.close()

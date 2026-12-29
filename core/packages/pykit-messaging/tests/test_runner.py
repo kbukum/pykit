@@ -90,3 +90,45 @@ class TestConsumerRunner:
         await task
 
         assert len(received) == 3
+
+    async def test_stop_before_run_is_not_lost(self) -> None:
+        async def noop(_msg: Message) -> None:
+            return None
+
+        runner = ConsumerRunner(InMemoryBroker().consumer(topics=["t1"]), FuncHandler(noop))
+        await runner.stop()
+
+        async with asyncio.timeout(1):
+            await runner.run()
+
+    async def test_stop_cancels_consume_that_ignores_close(self) -> None:
+        class _Stuck:
+            async def consume(self, handler: object) -> None:
+                await asyncio.Event().wait()
+
+            async def close(self) -> None:
+                return None
+
+        async def noop(_msg: Message) -> None:
+            return None
+
+        runner = ConsumerRunner(_Stuck(), FuncHandler(noop), drain_timeout=0.01)  # type: ignore[arg-type]
+        task = asyncio.create_task(runner.run())
+        await asyncio.sleep(0)
+
+        async with asyncio.timeout(1):
+            await runner.stop()
+            await task
+
+    async def test_cancelling_run_propagates(self) -> None:
+        async def noop(_msg: Message) -> None:
+            return None
+
+        runner = ConsumerRunner(InMemoryBroker().consumer(topics=["t1"]), FuncHandler(noop))
+        task = asyncio.create_task(runner.run())
+        await asyncio.sleep(0.01)
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert not runner.is_running

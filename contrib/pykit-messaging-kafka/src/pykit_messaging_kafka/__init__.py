@@ -11,11 +11,7 @@ from pykit_messaging_kafka.config import KafkaConfig
 from pykit_messaging_kafka.consumer import KafkaConsumer
 from pykit_messaging_kafka.errors import KafkaErrorClassifier, is_connection_error, is_retryable_error
 from pykit_messaging_kafka.middleware import (
-    DeadLetterEnvelope,
-    DeadLetterProducer,
     InstrumentHandler,
-    RetryHandler,
-    RetryMiddlewareConfig,
     TracingHandler,
 )
 from pykit_messaging_kafka.producer import KafkaProducer
@@ -36,16 +32,12 @@ def _config_from(config: BrokerConfig) -> KafkaConfig:
 
 
 __all__ = [
-    "DeadLetterEnvelope",
-    "DeadLetterProducer",
     "InstrumentHandler",
     "KafkaComponent",
     "KafkaConfig",
     "KafkaConsumer",
     "KafkaErrorClassifier",
     "KafkaProducer",
-    "RetryHandler",
-    "RetryMiddlewareConfig",
     "TracingHandler",
     "register",
     "is_connection_error",

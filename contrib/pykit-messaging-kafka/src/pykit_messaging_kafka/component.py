@@ -32,7 +32,11 @@ class KafkaComponent:
     async def start(self) -> None:
         """Start the producer and consumer."""
         await self._producer.start()
-        await self._consumer.start()
+        try:
+            await self._consumer.start()
+        except BaseException:
+            await self._producer.stop()
+            raise
         self._started = True
 
     async def stop(self) -> None:

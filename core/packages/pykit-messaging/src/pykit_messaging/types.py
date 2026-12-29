@@ -14,13 +14,16 @@ JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "Jso
 
 @dataclass
 class Message:
-    """A message envelope."""
+    """A message envelope.
+
+    ``partition`` and ``offset`` are ``None`` when the transport has no stable position.
+    """
 
     key: str | None
     value: bytes
     topic: str
-    partition: int
-    offset: int
+    partition: int | None
+    offset: int | None
     timestamp: datetime | None = None
     headers: dict[str, str] = field(default_factory=dict)
 

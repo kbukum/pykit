@@ -133,3 +133,46 @@ class TestManagedConsumerConsumption:
         assert topic == "t1"
         assert duration_ms >= 0
         assert success is True
+
+    async def test_stop_drains_the_in_flight_handler(self) -> None:
+        broker = InMemoryBroker()
+        started = asyncio.Event()
+        finished = False
+
+        async def handler(_msg: Message) -> None:
+            nonlocal finished
+            started.set()
+            await asyncio.sleep(0.05)
+            finished = True
+
+        mc = ManagedConsumer(broker.consumer(topics=["t1"]), FuncHandler(handler), "drain")
+        await mc.start()
+        await broker.producer().send("t1", b"data")
+        await started.wait()
+        await mc.stop()
+
+        assert finished
+
+    async def test_stop_closes_consumer_after_loop_failure(self) -> None:
+        closed = 0
+
+        class _Failing:
+            async def consume(self, handler: object) -> None:
+                raise ConnectionError("lost")
+
+            async def close(self) -> None:
+                nonlocal closed
+                closed += 1
+
+        async def noop(_msg: Message) -> None:
+            return None
+
+        mc = ManagedConsumer(_Failing(), FuncHandler(noop), "failing")  # type: ignore[arg-type]
+        await mc.start()
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+        assert not mc.is_running
+        assert isinstance(mc.error, ConnectionError)
+        await mc.stop()
+        assert closed == 1

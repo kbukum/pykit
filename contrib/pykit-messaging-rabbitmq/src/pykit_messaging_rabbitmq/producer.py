@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 from collections.abc import Awaitable, Callable
 from typing import Protocol, cast
@@ -57,22 +58,29 @@ class RabbitMqProducer:
         self._connection: _Connection | None = None
         self._channel: _Channel | None = None
         self._exchange: _Exchange | None = None
+        self._lock = asyncio.Lock()
 
     async def start(self) -> None:
         """Connect to RabbitMQ and open a channel."""
-        if self._connection is not None:
-            return
-        aio_pika = _import_aio_pika()
-        self._aio_pika = aio_pika
-        connect_kwargs: dict[str, object] = {"timeout": self._config.request_timeout_ms / 1000}
-        if self._config.username:
-            connect_kwargs["login"] = self._config.username
-            connect_kwargs["password"] = self._config.password
-        if self._config.connection_name:
-            connect_kwargs["client_properties"] = {"connection_name": self._config.connection_name}
-        self._connection = await aio_pika.connect_robust(self._config.url, **connect_kwargs)
-        self._channel = await self._connection.channel(publisher_confirms=self._config.publisher_confirms)
-        self._exchange = await _resolve_exchange(aio_pika, self._channel, self._config)
+        async with self._lock:
+            if self._connection is not None:
+                return
+            aio_pika = _import_aio_pika()
+            connect_kwargs: dict[str, object] = {"timeout": self._config.request_timeout_ms / 1000}
+            if self._config.username:
+                connect_kwargs["login"] = self._config.username
+                connect_kwargs["password"] = self._config.password
+            if self._config.connection_name:
+                connect_kwargs["client_properties"] = {"connection_name": self._config.connection_name}
+            connection = await aio_pika.connect_robust(self._config.url, **connect_kwargs)
+            try:
+                channel = await connection.channel(publisher_confirms=self._config.publisher_confirms)
+                exchange = await _resolve_exchange(aio_pika, channel, self._config)
+            except BaseException:
+                await connection.close()
+                raise
+            self._aio_pika = aio_pika
+            self._connection, self._channel, self._exchange = connection, channel, exchange
 
     async def send(
         self,
@@ -86,17 +94,23 @@ class RabbitMqProducer:
         await self.start()
         aio_pika = _require_module(self._aio_pika)
         exchange = _require_exchange(self._exchange)
+        properties: dict[str, object] = {}
+        if headers and (message_id := headers.get("message-id")):
+            properties["message_id"] = message_id
         message = aio_pika.Message(
             body=value,
             headers=dict(headers or {}),
             correlation_id=key,
             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+            **properties,
         )
         await exchange.publish(message, routing_key=routing_key)
 
     async def send_event(self, topic: str, event: Event) -> None:
         """Serialize and publish an event."""
-        await self.send(topic, event.to_json(), key=event.id, headers={"event-type": event.type})
+        await self.send(
+            topic, event.to_json(), key=event.id, headers={"message-id": event.id, "event-type": event.type}
+        )
 
     async def send_json(self, topic: str, data: JsonValue, key: str | None = None) -> None:
         """Serialize and publish JSON."""

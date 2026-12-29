@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from pykit_messaging.handler import FuncHandler
-from pykit_messaging.middleware.dead_letter import DeadLetterConfig, DeadLetterProducer
+from pykit_messaging.middleware.dead_letter import (
+    DeadLetterConfig,
+    DeadLetterEnvelope,
+    DeadLetterProducer,
+)
 from pykit_messaging.middleware.metrics import MetricsHandler
 from pykit_messaging.middleware.retry import RetryConfig, RetryHandler
 from pykit_messaging.middleware.stack import StackBuilder
@@ -38,6 +40,7 @@ class MockProducer:
 
     def __init__(self) -> None:
         self.sent: list[tuple[str, bytes]] = []
+        self.sent_full: list[tuple[str, bytes, str | None, dict[str, str] | None]] = []
 
     async def send(
         self,
@@ -48,6 +51,7 @@ class MockProducer:
     ) -> None:
         """Send a message."""
         self.sent.append((topic, value))
+        self.sent_full.append((topic, value, key, headers))
 
     async def send_event(self, topic: str, event) -> None:
         """Send an event (no-op)."""
@@ -146,12 +150,45 @@ async def test_dead_letter_sends_to_dlq() -> None:
     await dlq.send(msg, RuntimeError("bad"))
 
     assert len(producer.sent) == 1
-    assert producer.sent[0][0] == "orders.dlq"
-    envelope = json.loads(producer.sent[0][1])
-    assert envelope["original_topic"] == "orders"
-    assert envelope["error"] == "bad"
-    assert envelope["retry_count"] == 0
-    assert envelope["payload"] == "v"
+    topic, value, _key, headers = producer.sent_full[0]
+    assert (topic, value) == ("orders.dlq", b"v")
+    assert headers == {
+        "x-dead-letter-original-topic": "orders",
+        "x-dead-letter-error": "bad",
+        "x-dead-letter-retry-count": "0",
+        "x-dead-letter-timestamp": headers["x-dead-letter-timestamp"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_dead_letter_is_replayable() -> None:
+    """A dead-letter message carries the original payload and replays intact."""
+    producer = MockProducer()
+    dlq = DeadLetterProducer(producer)
+    original = Message(
+        key="order-1",
+        value=b"\x00\xff" + b"x" * 5000,
+        topic="orders",
+        partition=0,
+        offset=7,
+        headers={"message-id": "m1", "authorization": "Bearer secret"},
+    )
+
+    await dlq.send(original, RuntimeError("bad"))
+    topic, value, key, headers = producer.sent_full[0]
+    assert (topic, value, key) == ("orders.dlq", original.value, "order-1")
+    assert "authorization" not in headers
+    envelope = DeadLetterEnvelope.from_message(
+        Message(key=key, value=value, topic=topic, partition=0, offset=0, headers=headers)
+    )
+    assert (envelope.original_topic, envelope.error, envelope.headers) == (
+        "orders",
+        "bad",
+        {"message-id": "m1"},
+    )
+
+    await dlq.replay(Message(key=key, value=value, topic=topic, partition=0, offset=0, headers=headers))
+    assert producer.sent_full[1] == ("orders", original.value, "order-1", {"message-id": "m1"})
 
 
 @pytest.mark.asyncio
@@ -222,13 +259,13 @@ async def test_stack_builder_fluent_api() -> None:
 
 
 @pytest.mark.asyncio
-async def test_dead_letter_redacts_retry_count_and_sensitive_values() -> None:
-    """Test that DLQ envelopes record retry count and redact secrets."""
+async def test_dead_letter_redacts_error_and_drops_credential_headers() -> None:
+    """Test that dead letters record retry count without leaking credentials."""
     producer = MockProducer()
     dlq = DeadLetterProducer(producer)
     msg = Message(
         key=None,
-        value=b"password=secret",
+        value=b"body",
         topic="orders",
         partition=0,
         offset=0,
@@ -237,13 +274,12 @@ async def test_dead_letter_redacts_retry_count_and_sensitive_values() -> None:
 
     await dlq.send(msg, RuntimeError("token leaked"))
 
-    envelope = json.loads(producer.sent[0][1])
-    assert envelope["retry_count"] == 2
-    assert envelope["error"] == "<redacted>"
-    assert envelope["payload"] == "<redacted>"
-    assert envelope["headers"]["authorization"] == "<redacted>"
-    assert envelope["headers"]["trace-id"] == "abc"
-    assert b"Bearer secret" not in producer.sent[0][1]
+    headers = producer.sent_full[0][3]
+    assert headers is not None
+    assert headers["x-dead-letter-retry-count"] == "2"
+    assert headers["x-dead-letter-error"] == "<redacted>"
+    assert "authorization" not in headers
+    assert headers["trace-id"] == "abc"
 
 
 @pytest.mark.asyncio
