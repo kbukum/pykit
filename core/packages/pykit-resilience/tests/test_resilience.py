@@ -362,6 +362,10 @@ class TestRetry:
         cfg = RetryConfig(initial_backoff=0.1, max_backoff=0.25, backoff_factor=2.0, jitter=0.0)
         assert calculate_backoff(3, cfg) == 0.25
 
+    def test_calculate_backoff_caps_huge_attempts(self) -> None:
+        cfg = RetryConfig(max_backoff=5.0, jitter=0.5)
+        assert 2.5 <= calculate_backoff(100_000, cfg) <= 5.0
+
 
 # ---------------------------------------------------------------------------
 # Bulkhead

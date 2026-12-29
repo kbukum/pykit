@@ -40,10 +40,10 @@ class TestTimeoutEnforcement:
     async def test_task_exceeds_per_wait_timeout(self) -> None:
         pool = WorkerPool(PoolConfig(max_workers=2))
         task = await pool.submit("slow", self._slow_handler)
-        result = await pool.wait(task.id, timeout=0.1)
-        assert result.status == TaskStatus.FAILED
-        assert result.error is not None
-        assert "timed out" in result.error
+        with pytest.raises(TimeoutError):
+            await pool.wait(task.id, timeout=0.1)
+        assert task.status == TaskStatus.RUNNING
+        await pool.shutdown(graceful=False)
 
     async def test_fast_task_within_timeout(self) -> None:
         pool = WorkerPool(PoolConfig(max_workers=2, task_timeout=1.0))

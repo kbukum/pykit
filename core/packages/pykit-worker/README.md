@@ -34,7 +34,8 @@ await pool.shutdown(graceful=True)
 ## Core APIs
 
 - **`WorkerPool`** limits concurrency, queues pending tasks, and collects typed events.
-- **`PoolConfig`** configures `max_workers`, `task_timeout`, `graceful_timeout`, `max_pending_tasks`, `overflow_policy`, and `dispatch_strategy`.
+- **`PoolConfig`** configures `max_workers`, `task_timeout`, `graceful_timeout`, `max_pending_tasks`, `overflow_policy`, `dispatch_strategy`, and `max_finished_tasks` (finished results kept for `wait`).
+- **`wait(timeout=...)`** raises `TimeoutError` and leaves the task running; use `cancel` or `task_timeout` to stop work.
 - **`Task`**, **`TaskResult`**, and **`TaskStatus`** model task lifecycle state.
 - **`Event`** and **`EventType`** capture progress, partial output, completion, errors, and logs.
 - **`OverflowPolicy`** and **`DispatchStrategy`** let callers control queue behavior.

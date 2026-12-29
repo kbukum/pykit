@@ -56,6 +56,7 @@ class CircuitBreaker:
         self._failures = 0
         self._successes = 0
         self._half_open_calls = 0
+        self._generation = 0
         self._last_failure_time: float = 0.0
         self._lock = asyncio.Lock()
 
@@ -64,12 +65,18 @@ class CircuitBreaker:
         async with self._lock:
             if not self._allow_request():
                 raise CircuitOpenError(self._config.name)
+            probe = self._generation if self._state == State.HALF_OPEN else None
         try:
             result = await fn()
         except Exception as exc:
             async with self._lock:
                 self._on_failure()
             raise exc
+        except BaseException:
+            # A cancelled probe has no outcome; return its slot so another can run.
+            if probe == self._generation:
+                self._half_open_calls -= 1
+            raise
         else:
             async with self._lock:
                 self._on_success()
@@ -138,6 +145,7 @@ class CircuitBreaker:
             return
         from_state = self._state
         self._state = to
+        self._generation += 1
         self._half_open_calls = 0
         self._successes = 0
         if to == State.CLOSED:

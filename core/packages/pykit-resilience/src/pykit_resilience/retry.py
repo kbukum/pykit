@@ -37,7 +37,10 @@ class ExponentialBackoff:
     """Backoff strategy that grows exponentially per retry attempt."""
 
     def calculate(self, attempt: int, config: RetryConfig) -> float:
-        return config.initial_backoff * math.pow(config.backoff_factor, attempt - 1)
+        try:
+            return config.initial_backoff * math.pow(config.backoff_factor, attempt - 1)
+        except OverflowError:
+            return math.inf
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,8 @@ class RetryConfig:
 def _calculate_backoff(attempt: int, config: RetryConfig) -> float:
     """Calculate backoff duration with the configured strategy and jitter."""
     strategy = config.backoff_strategy or ExponentialBackoff()
-    backoff = strategy.calculate(attempt, config)
+    # Cap before jitter so an unbounded strategy result cannot produce NaN.
+    backoff = min(strategy.calculate(attempt, config), config.max_backoff)
     if config.jitter > 0:
         jitter_range = backoff * config.jitter
         backoff += random.uniform(-jitter_range, jitter_range)

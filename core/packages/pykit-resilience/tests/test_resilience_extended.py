@@ -151,6 +151,31 @@ class TestCircuitBreakerEdgeCases:
         assert cb.state == State.CLOSED
         assert cb.failures == 0
 
+    async def test_cancelled_probe_does_not_wedge_half_open(self) -> None:
+        cb = CircuitBreaker(CircuitBreakerConfig(name="cancel-probe", max_failures=1, timeout=0.01))
+
+        async def fail() -> None:
+            raise RuntimeError("trip")
+
+        async def hang() -> None:
+            await asyncio.Event().wait()
+
+        async def ok() -> str:
+            return "ok"
+
+        with pytest.raises(RuntimeError):
+            await cb.execute(fail)
+        await asyncio.sleep(0.02)
+
+        probe = asyncio.create_task(cb.execute(hang))
+        await asyncio.sleep(0)
+        probe.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await probe
+
+        assert await cb.execute(ok) == "ok"
+        assert cb.state == State.CLOSED
+
     async def test_zero_max_failures_opens_on_first_failure(self) -> None:
         """With max_failures=0, the first failure should NOT open the circuit
         because _on_failure checks failures >= max_failures after incrementing.
