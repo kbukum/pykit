@@ -71,7 +71,7 @@ def _get_grpc_exporter() -> Any:
         ImportError: If the gRPC exporter package is not installed.
     """
     try:
-        from opentelemetry.exporter.otlp.proto.grpc._log_exporter import (  # type: ignore[import-not-found]
+        from opentelemetry.exporter.otlp.proto.grpc._log_exporter import (  # type: ignore[import-not-found, unused-ignore]
             OTLPLogExporter,
         )
     except ImportError as exc:

@@ -25,7 +25,7 @@ from pykit_inference._runtime import (
     execute_with_policy,
     trace_prediction,
 )
-from pykit_inference.errors import InferenceError
+from pykit_inference.errors import InferenceError, malformed_response
 from pykit_inference.types import (
     InferenceDescriptor,
     PredictRequest,
@@ -172,10 +172,11 @@ class TritonInference:
             response = await self._client.post(path, body=_encode_request(request))
         except HttpError as exc:
             raise map_http_error(exc) from exc
-        body = response.json()
-        if not isinstance(body, dict):
-            raise InferenceError("Triton response body must be a JSON object")
-        return _decode_response(cast("dict[str, object]", body), request)
+        with malformed_response("Triton"):
+            body = response.json()
+            if not isinstance(body, dict):
+                raise InferenceError("Triton response body must be a JSON object")
+            return _decode_response(cast("dict[str, object]", body), request)
 
 
 def _infer_path(model_name: str, model_version: str | None) -> str:

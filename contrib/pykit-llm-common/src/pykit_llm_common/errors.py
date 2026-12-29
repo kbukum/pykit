@@ -32,39 +32,33 @@ def parse_error_response(body: str | bytes, *, status_code: int = 0) -> APIError
 
     try:
         data = json.loads(body)
-    except (json.JSONDecodeError, ValueError):
+    except (ValueError, RecursionError):
         return APIError(message=body, status_code=status_code, raw={})
 
-    # OpenAI format: {"error": {"message": ..., "type": ..., "code": ...}}
-    if "error" in data and isinstance(data["error"], dict):
-        err = data["error"]
+    if not isinstance(data, dict):
+        return APIError(message=body, status_code=status_code, raw={})
+
+    # OpenAI, Anthropic and Gemini all nest details under "error".
+    err = data.get("error")
+    if isinstance(err, dict):
         return APIError(
-            message=err.get("message", ""),
-            type=err.get("type", ""),
-            code=str(err.get("code", "")),
+            message=_text(err.get("message")),
+            type=_text(err.get("type")),
+            code=_text(err.get("code")),
             status_code=status_code,
             raw=data,
         )
 
-    # Anthropic format: {"type": "error", "error": {"type": ..., "message": ...}}
-    if data.get("type") == "error" and "error" in data:
-        err = data["error"]
-        return APIError(
-            message=err.get("message", ""),
-            type=err.get("type", ""),
-            status_code=status_code,
-            raw=data,
-        )
-
-    # Gemini format: {"error": {"message": ..., "status": ..., "code": ...}}
-    # (same as OpenAI format, already handled above)
-
-    # Fallback: use any "message" field at the top level
+    message = data.get("message")
     return APIError(
-        message=data.get("message", str(data)),
+        message=message if isinstance(message, str) else body,
         status_code=status_code,
         raw=data,
     )
+
+
+def _text(value: object) -> str:
+    return "" if value is None else str(value)
 
 
 class ParseOpenAIError(LLMError):

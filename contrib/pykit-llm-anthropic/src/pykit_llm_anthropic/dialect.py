@@ -10,7 +10,7 @@ import httpx
 
 from pykit_ai import ContentBlock, FinishReason, TextBlock, ToolResultBlock, ToolUseBlock, Usage
 from pykit_llm.config import LLMConfig
-from pykit_llm.errors import LLMError, LLMErrorCode
+from pykit_llm.errors import LLMError, LLMErrorCode, malformed_response
 from pykit_llm.provider import ProviderBase
 from pykit_llm.types import (
     AssistantMessage,
@@ -74,7 +74,8 @@ class AnthropicProvider(ProviderBase):
         err = _classify_status(resp.status_code)
         if err is not None:
             raise err
-        return _parse_response(resp.json())
+        with malformed_response("Anthropic"):
+            return _parse_response(resp.json())
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
         """Stream messages via SSE."""
@@ -86,8 +87,9 @@ class AnthropicProvider(ProviderBase):
                 err = _classify_status(resp.status_code)
                 if err is not None:
                     raise err
-                async for chunk in _iter_sse(resp):
-                    yield chunk
+                with malformed_response("Anthropic"):
+                    async for chunk in _iter_sse(resp):
+                        yield chunk
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:

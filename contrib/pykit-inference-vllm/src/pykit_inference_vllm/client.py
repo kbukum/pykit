@@ -19,7 +19,7 @@ from pykit_inference._runtime import (
     execute_with_policy,
     trace_prediction,
 )
-from pykit_inference.errors import InferenceError
+from pykit_inference.errors import InferenceError, malformed_response
 from pykit_inference.types import (
     InferenceDescriptor,
     PredictRequest,
@@ -159,31 +159,35 @@ class VLLMInference:
         except HttpError as exc:
             raise map_http_error(exc) from exc
 
-        data = response.json()
-        if not isinstance(data, dict):
-            raise InferenceError("vLLM response body must be a JSON object")
+        with malformed_response("vLLM"):
+            return _decode_completion(response.json(), model)
 
-        choices = data.get("choices", [])
-        generated = choices[0].get("text", "") if choices else ""
-        finish_reason = choices[0].get("finish_reason") if choices else None
 
-        usage_raw = data.get("usage", {})
-        usage = Usage(
-            input_tokens=int(usage_raw.get("prompt_tokens", 0)),
-            output_tokens=int(usage_raw.get("completion_tokens", 0)),
-        )
+def _decode_completion(data: object, model: str) -> PredictResponse:
+    if not isinstance(data, dict):
+        raise InferenceError("vLLM response body must be a JSON object")
 
-        metadata: dict[str, str] = {}
-        if finish_reason:
-            metadata["finish_reason"] = finish_reason
+    choices = data.get("choices", [])
+    generated = choices[0].get("text", "") if choices else ""
+    finish_reason = choices[0].get("finish_reason") if choices else None
 
-        return PredictResponse(
-            outputs={"text": Value(kind=ValueKind.TEXT, text=generated)},
-            usage=usage,
-            metadata=metadata,
-            model=Model(name=data.get("model", model), provider=Provider.VLLM),
-            status=PredictStatus.SUCCESS,
-        )
+    usage_raw = data.get("usage", {})
+    usage = Usage(
+        input_tokens=int(usage_raw.get("prompt_tokens", 0)),
+        output_tokens=int(usage_raw.get("completion_tokens", 0)),
+    )
+
+    metadata: dict[str, str] = {}
+    if finish_reason:
+        metadata["finish_reason"] = finish_reason
+
+    return PredictResponse(
+        outputs={"text": Value(kind=ValueKind.TEXT, text=generated)},
+        usage=usage,
+        metadata=metadata,
+        model=Model(name=data.get("model", model), provider=Provider.VLLM),
+        status=PredictStatus.SUCCESS,
+    )
 
 
 def _extract_prompt(request: PredictRequest) -> str:

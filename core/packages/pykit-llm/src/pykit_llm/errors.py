@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import enum
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from pykit_ai import GenAIError
 from pykit_errors import AppError
@@ -81,6 +83,25 @@ def server_error(status_code: int = 500) -> LLMError:
 
 def stream_error(message: str = "stream failed") -> LLMError:
     return LLMError(message, code=LLMErrorCode.STREAM)
+
+
+@contextmanager
+def malformed_response(provider: str) -> Iterator[None]:
+    """Report any failure while decoding an untrusted provider response as :class:`LLMError`.
+
+    Wrap only decoding code, so programming errors elsewhere keep their own type.
+    """
+    try:
+        yield
+    except (
+        ArithmeticError,
+        AttributeError,
+        LookupError,
+        RecursionError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise LLMError(f"{provider} returned a malformed response", code=LLMErrorCode.SERVER) from exc
 
 
 # ---------------------------------------------------------------------------

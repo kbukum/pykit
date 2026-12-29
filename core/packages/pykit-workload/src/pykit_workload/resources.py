@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 _MEMORY_SUFFIXES: list[tuple[str, int]] = [
     ("ti", 1024**4),
     ("gi", 1024**3),
@@ -45,24 +47,21 @@ def parse_memory(s: str) -> int:
 def parse_cpu(s: str) -> int:
     """Parse a human-readable CPU string to nanocores.
 
-    Supported formats: "500m" (millicores), "0.5" or "1" (cores).
+    Supported formats: "500m" (millicores), "0.5" or "1" (cores). Negative
+    and non-finite values raise ``ValueError``.
     """
     s = s.strip().lower()
     if not s:
         raise ValueError("workload: empty CPU string")
 
-    if s.endswith("m"):
-        try:
-            val = float(s[:-1])
-        except ValueError:
-            raise ValueError(f"workload: parse CPU {s!r}: invalid number") from None
-        return int(val * 1e6)
-
+    number, scale = (s[:-1], 1e6) if s.endswith("m") else (s, 1e9)
     try:
-        val = float(s)
+        nanocores = float(number) * scale
     except ValueError:
         raise ValueError(f"workload: parse CPU {s!r}: invalid number") from None
-    return int(val * 1e9)
+    if not math.isfinite(nanocores) or nanocores < 0:
+        raise ValueError(f"workload: CPU must be a finite non-negative number: {s!r}")
+    return int(nanocores)
 
 
 def format_memory(bytes_val: int) -> str:

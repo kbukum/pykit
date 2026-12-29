@@ -8,7 +8,12 @@ REST/gRPC). Chat completion APIs belong to ``pykit_llm``.
 from __future__ import annotations
 
 from pykit_inference.echo import ECHO_KIND, Echo
-from pykit_inference.errors import InferenceAuthorizationError, InferenceError, InferenceHTTPError
+from pykit_inference.errors import (
+    InferenceAuthorizationError,
+    InferenceError,
+    InferenceHTTPError,
+    malformed_response,
+)
 from pykit_inference.registry import Registry
 from pykit_inference.types import (
     ChunkEvent,
@@ -58,4 +63,5 @@ __all__ = [
     "UsageDelta",
     "Value",
     "ValueKind",
+    "malformed_response",
 ]

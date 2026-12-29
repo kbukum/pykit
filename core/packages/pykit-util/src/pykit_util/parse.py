@@ -26,7 +26,10 @@ def parse_size(s: str, default: int = 0) -> int:
         return default
     value = float(m.group(1))
     unit = m.group(2).lower()
-    return int(value * _SIZE_MULTIPLIERS[unit])
+    try:
+        return int(value * _SIZE_MULTIPLIERS[unit])
+    except OverflowError:
+        return default
 
 
 def mask_secret(s: str, visible_prefix: int = 4) -> str:

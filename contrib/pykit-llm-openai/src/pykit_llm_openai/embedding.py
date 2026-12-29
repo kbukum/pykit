@@ -81,23 +81,35 @@ class OpenAIEmbeddingProvider(ProviderBase):
             except HttpError as exc:
                 raise EmbeddingError(f"embedding request failed: {exc}", retryable=exc.retryable) from exc
 
-            data = resp.json()
-            embeddings = [
-                Embedding(
-                    vector=[float(value) for value in item["embedding"]],
-                    dimensions=len(item["embedding"]),
-                    index=int(item.get("index", index)),
+            try:
+                data = resp.json()
+                embeddings = [
+                    Embedding(
+                        vector=[float(value) for value in item["embedding"]],
+                        dimensions=len(item["embedding"]),
+                        index=int(item.get("index", index)),
+                    )
+                    for index, item in enumerate(
+                        sorted(data.get("data", []), key=lambda x: x.get("index", 0))
+                    )
+                ]
+                usage_raw = data.get("usage", {})
+                prompt_tokens = usage_raw.get("prompt_tokens", 0) if isinstance(usage_raw, dict) else 0
+                model_name = data.get("model") if isinstance(data.get("model"), str) else req.model.name
+                return EmbedResponse(
+                    embeddings=embeddings,
+                    model=Model(name=model_name, provider=Provider.OPENAI, version=req.model.version),
+                    usage=Usage(input_tokens=int(prompt_tokens)),
                 )
-                for index, item in enumerate(sorted(data.get("data", []), key=lambda x: x.get("index", 0)))
-            ]
-            usage_raw = data.get("usage", {})
-            prompt_tokens = usage_raw.get("prompt_tokens", 0) if isinstance(usage_raw, dict) else 0
-            model_name = data.get("model") if isinstance(data.get("model"), str) else req.model.name
-            return EmbedResponse(
-                embeddings=embeddings,
-                model=Model(name=model_name, provider=Provider.OPENAI, version=req.model.version),
-                usage=Usage(input_tokens=int(prompt_tokens)),
-            )
+            except (
+                ArithmeticError,
+                AttributeError,
+                LookupError,
+                RecursionError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                raise EmbeddingError("embedding response is malformed", retryable=False) from exc
 
     async def embed_batch(self, reqs: list[EmbedRequest]) -> list[EmbedResponse]:
         """Generate embeddings for multiple canonical requests."""

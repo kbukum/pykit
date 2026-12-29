@@ -153,10 +153,10 @@ def parse_discovery_document(document: Mapping[str, object] | str | bytes) -> OI
     if isinstance(document, Mapping):
         payload = document
     else:
-        raw = document.decode("utf-8") if isinstance(document, bytes) else document
         try:
+            raw = document.decode("utf-8") if isinstance(document, bytes) else document
             parsed = json.loads(raw)
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
             raise OIDCError("invalid OIDC discovery document") from exc
         if not isinstance(parsed, dict):
             raise OIDCError("invalid OIDC discovery document")
@@ -442,7 +442,7 @@ async def refresh_token(
 def _parse_token_response(body: bytes) -> TokenResult:
     try:
         parsed = json.loads(body)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         parsed = None
 
     if isinstance(parsed, dict):
@@ -470,10 +470,13 @@ def _build_token_result(payload: Mapping[str, TokenResponseValue]) -> TokenResul
     scope = payload.get("scope")
     expires_in = payload.get("expires_in")
     expires_at: datetime | None = None
-    if isinstance(expires_in, int) and expires_in > 0:
-        expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
-    elif isinstance(expires_in, str) and expires_in.isdigit():
-        expires_at = datetime.now(UTC) + timedelta(seconds=int(expires_in))
+    try:
+        if isinstance(expires_in, str):
+            expires_in = int(expires_in) if expires_in.isdecimal() else None
+        if isinstance(expires_in, int) and expires_in > 0:
+            expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
+    except (ValueError, OverflowError) as exc:
+        raise OIDCError("invalid token response") from exc
 
     scopes: tuple[str, ...] = ()
     if isinstance(scope, str) and scope:

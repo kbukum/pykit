@@ -10,7 +10,7 @@ import httpx
 
 from pykit_ai import FinishReason, TextBlock, ToolUseBlock, Usage
 from pykit_llm.config import LLMConfig
-from pykit_llm.errors import LLMError, LLMErrorCode, classify_status
+from pykit_llm.errors import LLMError, LLMErrorCode, classify_status, malformed_response
 from pykit_llm.provider import ProviderBase
 from pykit_llm.types import (
     AssistantMessage,
@@ -79,7 +79,8 @@ class OpenAIProvider(ProviderBase):
         err = classify_status(resp.status_code)
         if err is not None:
             raise err
-        return _parse_response(resp.json())
+        with malformed_response("OpenAI"):
+            return _parse_response(resp.json())
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
         """Stream chat completion chunks via SSE."""
@@ -90,8 +91,9 @@ class OpenAIProvider(ProviderBase):
                 err = classify_status(resp.status_code)
                 if err is not None:
                     raise err
-                async for chunk in _iter_sse(resp):
-                    yield chunk
+                with malformed_response("OpenAI"):
+                    async for chunk in _iter_sse(resp):
+                        yield chunk
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:
