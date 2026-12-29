@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tracing and metrics export to the configured OTLP endpoint (with `/v1/...` paths and timeouts in seconds), `reset_metrics` no longer crashes, the HTTP log bridge starts, and `OtlpExporterConfig.protocol`, which was ignored, is removed.
 - `load_config` validates dataclass fields (env `"false"` is `False`), database errors no longer put SQL or driver text in messages or treat failed statements as outages, and the unusable `pykit_git.cli.auth` helper is removed.
 - DAG edges added with `add_edge` now feed inputs and drive `SKIP_DEPENDENTS`, and engine timeouts fail running nodes. `ServiceHealth` uses `pykit_component.Health` (`ComponentHealth` is removed), and workload managers come from an injected `ManagerRegistry` instead of a module-global factory table.
+- Rate limiting keys on the peer address; `X-Forwarded-For` is honored only through the new `trusted_proxy_key`. MCP clients receive generic messages instead of exception text. Encryption passphrases must be at least 15 bytes.
 
 - Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
 - `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.

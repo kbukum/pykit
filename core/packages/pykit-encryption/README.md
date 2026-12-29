@@ -9,15 +9,19 @@ See [Install](../../../README.md#install).
 ## Quick Start
 
 ```python
+import os
+
 from pykit_encryption import Algorithm, new_encryptor
 
-# Factory function (defaults to AES-GCM)
-enc = new_encryptor("my-secret-key")
+# Factory function (defaults to AES-GCM). Passphrases must be at least 15 bytes;
+# load a high-entropy value from a secret store.
+passphrase = os.environ["APP_ENCRYPTION_PASSPHRASE"]
+enc = new_encryptor(passphrase)
 ciphertext = enc.encrypt("sensitive data")
 plaintext = enc.decrypt(ciphertext)
 
 # ChaCha20-Poly1305
-chacha = new_encryptor("my-secret-key", Algorithm.CHACHA20)
+chacha = new_encryptor(passphrase, Algorithm.CHACHA20)
 ```
 
 ## Algorithms

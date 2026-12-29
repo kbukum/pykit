@@ -16,6 +16,8 @@ from pykit_encryption import (
 )
 from pykit_encryption.factory import _REGISTRY, Algorithm
 
+_KEY = "test-passphrase-key"
+
 PLAINTEXTS: list[str] = [
     "",
     "hello",
@@ -36,14 +38,13 @@ PLAINTEXTS: list[str] = [
 ]
 
 KEYS: list[str] = [
-    "simple",
-    "",
-    "a",
+    "simple-passphrase",
+    "a" * 15,
     "k" * 1024,
     "pässwörd-with-ümläuts",
-    "🔑🔐",
+    "🔑🔐🔑🔐",
     "key with spaces",
-    "key\x00with\x00nulls",
+    "key\x00with\x00nulls!",
 ]
 
 
@@ -64,7 +65,7 @@ class TestParametrizedRoundTrips:
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
         plaintext: str,
     ) -> None:
-        enc = encryptor_cls("test-key-123")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt(plaintext)
         assert enc.decrypt(ct) == plaintext
 
@@ -79,7 +80,7 @@ class TestParametrizedRoundTrips:
         assert enc.decrypt(ct) == "round-trip payload"
 
     def test_roundtrip_via_factory(self, algorithm: Algorithm) -> None:
-        enc = new_encryptor("factory-key", algorithm)
+        enc = new_encryptor(_KEY, algorithm)
         for text in ["", "abc", "🔐 secret"]:
             assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -88,16 +89,16 @@ class TestWrongKey:
     @pytest.mark.parametrize(
         ("encryptor_cls", "right_key", "wrong_key"),
         [
-            (AESGCMEncryptor, "correct", "incorrect"),
-            (AESGCMEncryptor, "a", "b"),
-            (AESGCMEncryptor, "key", "key "),
-            (AESGCMEncryptor, "Key", "key"),
-            (AESGCMEncryptor, "🔑", "🔐"),
-            (ChaCha20Encryptor, "correct", "incorrect"),
-            (ChaCha20Encryptor, "a", "b"),
-            (ChaCha20Encryptor, "key", "key "),
-            (ChaCha20Encryptor, "Key", "key"),
-            (ChaCha20Encryptor, "🔑", "🔐"),
+            (AESGCMEncryptor, "correct-passphrase", "incorrect-passphrase"),
+            (AESGCMEncryptor, "a" * 15, "b" * 15),
+            (AESGCMEncryptor, _KEY, f"{_KEY} "),
+            (AESGCMEncryptor, _KEY.title(), _KEY),
+            (AESGCMEncryptor, "🔑" * 4, "🔐" * 4),
+            (ChaCha20Encryptor, "correct-passphrase", "incorrect-passphrase"),
+            (ChaCha20Encryptor, "a" * 15, "b" * 15),
+            (ChaCha20Encryptor, _KEY, f"{_KEY} "),
+            (ChaCha20Encryptor, _KEY.title(), _KEY),
+            (ChaCha20Encryptor, "🔑" * 4, "🔐" * 4),
         ],
     )
     def test_wrong_key_raises(
@@ -111,9 +112,9 @@ class TestWrongKey:
             encryptor_cls(wrong_key).decrypt(ct)
 
     def test_wrong_key_via_factory(self, algorithm: Algorithm) -> None:
-        ct = new_encryptor("right", algorithm).encrypt("payload")
+        ct = new_encryptor("right-passphrase", algorithm).encrypt("payload")
         with pytest.raises(InvalidTag):
-            new_encryptor("wrong", algorithm).decrypt(ct)
+            new_encryptor("wrong-passphrase", algorithm).decrypt(ct)
 
 
 class TestTamperedCiphertext:
@@ -139,7 +140,7 @@ class TestTamperedCiphertext:
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
         position: str,
     ) -> None:
-        enc = encryptor_cls("tamper-key")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt("detect me")
         raw = base64.standard_b64decode(ct)
         offsets = {"first": 0, "middle": len(raw) // 2, "last": len(raw) - 1}
@@ -152,7 +153,7 @@ class TestTamperedCiphertext:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt("hello")
         raw = base64.standard_b64decode(ct)
         for length in [0, 1, 15, 16, 27]:
@@ -165,7 +166,7 @@ class TestTamperedCiphertext:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt("hello")
         raw = base64.standard_b64decode(ct)
         extended = base64.standard_b64encode(raw + b"\x00" * 16).decode()
@@ -176,7 +177,7 @@ class TestTamperedCiphertext:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         with pytest.raises(Exception):  # noqa: B017
             enc.decrypt("!!!not-valid-base64!!!")
 
@@ -184,7 +185,7 @@ class TestTamperedCiphertext:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         with pytest.raises(Exception):  # noqa: B017
             enc.decrypt("")
 
@@ -195,8 +196,8 @@ class TestKeyRotation:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        old_enc = encryptor_cls("old-key")
-        new_enc = encryptor_cls("new-key")
+        old_enc = encryptor_cls("old-passphrase-key")
+        new_enc = encryptor_cls("new-passphrase-key")
 
         original = "rotate this secret"
         old_ct = old_enc.encrypt(original)
@@ -207,15 +208,15 @@ class TestKeyRotation:
             old_enc.decrypt(new_ct)
 
     def test_key_rotation_via_factory(self, algorithm: Algorithm) -> None:
-        old = new_encryptor("old", algorithm)
-        new = new_encryptor("new", algorithm)
+        old = new_encryptor("old-passphrase-key", algorithm)
+        new = new_encryptor("new-passphrase-key", algorithm)
         ct = old.encrypt("data")
         rotated_ct = new.encrypt(old.decrypt(ct))
         assert new.decrypt(rotated_ct) == "data"
 
     def test_bulk_key_rotation(self) -> None:
-        old_enc = AESGCMEncryptor("old-key")
-        new_enc = AESGCMEncryptor("new-key")
+        old_enc = AESGCMEncryptor("old-passphrase-key")
+        new_enc = AESGCMEncryptor("new-passphrase-key")
         records = [f"record-{i}" for i in range(100)]
         old_cts = [old_enc.encrypt(r) for r in records]
         rotated = [new_enc.encrypt(old_enc.decrypt(ct)) for ct in old_cts]
@@ -230,7 +231,7 @@ class TestFactoryProtocol:
 
     def test_registry_classes_conform_to_protocol(self) -> None:
         for cls in _REGISTRY.values():
-            assert isinstance(cls("test-key"), Encryptor)
+            assert isinstance(cls(_KEY), Encryptor)
 
     def test_encryptor_protocol_has_encrypt_and_decrypt(self) -> None:
         assert hasattr(Encryptor, "encrypt")
@@ -254,12 +255,12 @@ class TestFactoryProtocol:
         assert not isinstance(MissingDecrypt(), Encryptor)
 
     def test_factory_returns_correct_types(self) -> None:
-        assert type(new_encryptor("k", Algorithm.AES_GCM)) is AESGCMEncryptor
-        assert type(new_encryptor("k", Algorithm.CHACHA20)) is ChaCha20Encryptor
+        assert type(new_encryptor(_KEY, Algorithm.AES_GCM)) is AESGCMEncryptor
+        assert type(new_encryptor(_KEY, Algorithm.CHACHA20)) is ChaCha20Encryptor
 
     def test_factory_invalid_algorithm_message(self) -> None:
         with pytest.raises(ValueError, match="unsupported algorithm"):
-            new_encryptor("key", "not-a-real-algo")  # type: ignore[arg-type]
+            new_encryptor(_KEY, "not-a-real-algo")  # type: ignore[arg-type]
 
     def test_algorithm_enum_values(self) -> None:
         assert Algorithm.AES_GCM.value == "aes-gcm"
@@ -275,8 +276,8 @@ class TestSecurity:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc1 = encryptor_cls("my-key")
-        enc2 = encryptor_cls("my-key")
+        enc1 = encryptor_cls(_KEY)
+        enc2 = encryptor_cls(_KEY)
         ct = enc1.encrypt("verify key derivation is deterministic")
         assert enc2.decrypt(ct) == "verify key derivation is deterministic"
 
@@ -285,7 +286,7 @@ class TestSecurity:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt("test")
         raw = base64.standard_b64decode(ct)
         nonce = raw[16:28]
@@ -296,7 +297,7 @@ class TestSecurity:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         prefixes: set[bytes] = set()
         for _ in range(250):
             ct = enc.encrypt("same plaintext")
@@ -309,7 +310,7 @@ class TestSecurity:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         plaintext = "exactly 16 bytes"
         ct = enc.encrypt(plaintext)
         raw = base64.standard_b64decode(ct)
@@ -321,31 +322,22 @@ class TestSecurity:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        ct_a = encryptor_cls("key-a").encrypt("secret")
-        ct_b = encryptor_cls("key-b").encrypt("secret")
+        ct_a = encryptor_cls("passphrase-number-a").encrypt("secret")
+        ct_b = encryptor_cls("passphrase-number-b").encrypt("secret")
         with pytest.raises(InvalidTag):
-            encryptor_cls("key-b").decrypt(ct_a)
+            encryptor_cls("passphrase-number-b").decrypt(ct_a)
         with pytest.raises(InvalidTag):
-            encryptor_cls("key-a").decrypt(ct_b)
+            encryptor_cls("passphrase-number-a").decrypt(ct_b)
 
     @pytest.mark.parametrize("encryptor_cls", [AESGCMEncryptor, ChaCha20Encryptor])
     def test_ciphertext_reveals_no_plaintext_prefix(
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         ct1 = base64.standard_b64decode(enc.encrypt("AAAA"))
         ct2 = base64.standard_b64decode(enc.encrypt("AAAB"))
         assert ct1[28:] != ct2[28:]
-
-    @pytest.mark.parametrize("encryptor_cls", [AESGCMEncryptor, ChaCha20Encryptor])
-    def test_zero_length_key_still_works(
-        self,
-        encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
-    ) -> None:
-        enc = encryptor_cls("")
-        ct = enc.encrypt("data")
-        assert enc.decrypt(ct) == "data"
 
     @pytest.mark.parametrize("encryptor_cls", [AESGCMEncryptor, ChaCha20Encryptor])
     def test_very_long_key_works(
@@ -364,14 +356,14 @@ class TestEdgeCases:
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
         text = "".join(chr(i) for i in range(256) if chr(i).isprintable())
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         assert enc.decrypt(enc.encrypt(text)) == text
 
     def test_null_bytes_in_plaintext(
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "before\x00after"
         assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -379,7 +371,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         large = "X" * 1_000_000
         assert enc.decrypt(enc.encrypt(large)) == large
 
@@ -387,7 +379,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "cycle test"
         for _ in range(50):
             text = enc.decrypt(enc.encrypt(text))
@@ -397,7 +389,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "line1\nline2\rline3\r\nline4"
         assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -405,7 +397,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         for ws in [" ", "\t", "\n", "   \t\n  "]:
             assert enc.decrypt(enc.encrypt(ws)) == ws
 
@@ -413,7 +405,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "👨‍👩‍👧‍👦🏳️‍🌈🇺🇸"
         assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -421,7 +413,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "Hello مرحبا שלום こんにちは"
         assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -429,7 +421,7 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = "'; DROP TABLE users; --"
         assert enc.decrypt(enc.encrypt(text)) == text
 
@@ -437,21 +429,21 @@ class TestEdgeCases:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         text = '<img onerror="alert(1)" src=x>'
         assert enc.decrypt(enc.encrypt(text)) == text
 
 
 class TestCrossAlgorithm:
     def test_aesgcm_ciphertext_fails_with_chacha20(self) -> None:
-        ct = AESGCMEncryptor("key").encrypt("data")
+        ct = AESGCMEncryptor(_KEY).encrypt("data")
         with pytest.raises(InvalidTag):
-            ChaCha20Encryptor("key").decrypt(ct)
+            ChaCha20Encryptor(_KEY).decrypt(ct)
 
     def test_chacha20_ciphertext_fails_with_aesgcm(self) -> None:
-        ct = ChaCha20Encryptor("key").encrypt("data")
+        ct = ChaCha20Encryptor(_KEY).encrypt("data")
         with pytest.raises(InvalidTag):
-            AESGCMEncryptor("key").decrypt(ct)
+            AESGCMEncryptor(_KEY).decrypt(ct)
 
 
 class TestConcurrency:
@@ -460,7 +452,7 @@ class TestConcurrency:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("thread-key")
+        enc = encryptor_cls(_KEY)
         errors: list[str] = []
 
         def worker(idx: int) -> None:
@@ -489,7 +481,7 @@ class TestOutputFormat:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         ct = enc.encrypt("test")
         decoded = base64.standard_b64decode(ct)
         re_encoded = base64.standard_b64encode(decoded).decode()
@@ -500,12 +492,12 @@ class TestOutputFormat:
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        assert isinstance(encryptor_cls("key").encrypt("test"), str)
+        assert isinstance(encryptor_cls(_KEY).encrypt("test"), str)
 
     @pytest.mark.parametrize("encryptor_cls", [AESGCMEncryptor, ChaCha20Encryptor])
     def test_decrypt_returns_str(
         self,
         encryptor_cls: type[AESGCMEncryptor] | type[ChaCha20Encryptor],
     ) -> None:
-        enc = encryptor_cls("key")
+        enc = encryptor_cls(_KEY)
         assert isinstance(enc.decrypt(enc.encrypt("test")), str)

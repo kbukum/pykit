@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import math
 import threading
 import time
-from collections.abc import Awaitable, Callable, MutableMapping
+from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -33,14 +34,45 @@ _tenant_var = _tenant_context
 
 
 def ip_based_key(scope: Scope) -> str:
-    """Extract a rate limit key from the client IP."""
-    for name, value in scope.get("headers", []):
-        if name == b"x-forwarded-for":
-            return cast("str", value.decode("latin-1").split(",")[0].strip())
+    """Return the connecting peer's IP address.
+
+    ``X-Forwarded-For`` is client-controlled and ignored; behind a reverse proxy
+    use :func:`trusted_proxy_key`.
+    """
     client = scope.get("client")
     if client:
         return cast("str", client[0])
     return "unknown"
+
+
+def trusted_proxy_key(trusted: Iterable[str]) -> Callable[[Scope], str]:
+    """Return a key function that honors ``X-Forwarded-For`` from trusted proxies.
+
+    Args:
+        trusted: Proxy addresses or CIDR networks, for example ``"10.0.0.0/8"``.
+            When the peer is trusted, the rightmost forwarded address that is not
+            itself a trusted proxy is used.
+    """
+    networks = tuple(ipaddress.ip_network(item, strict=False) for item in trusted)
+
+    def is_trusted(address: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return False
+        return any(ip in network for network in networks)
+
+    def key(scope: Scope) -> str:
+        peer = ip_based_key(scope)
+        if not is_trusted(peer):
+            return peer
+        forwarded = [
+            value.decode("latin-1") for name, value in scope.get("headers", []) if name == b"x-forwarded-for"
+        ]
+        hops = [hop.strip() for hop in ",".join(forwarded).split(",") if hop.strip()]
+        return next((hop for hop in reversed(hops) if not is_trusted(hop)), peer)
+
+    return key
 
 
 def user_based_key(scope: Scope) -> str:
@@ -510,5 +542,6 @@ __all__ = [
     "ip_based_key",
     "require_tenant",
     "set_tenant",
+    "trusted_proxy_key",
     "user_based_key",
 ]

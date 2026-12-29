@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -11,7 +12,10 @@ from typing import Any
 from mcp.server import Server, ServerRequestContext
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import principal_components
+from mcp.shared.exceptions import MCPError
 from mcp.types import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
     CallToolRequestParams,
     CallToolResult,
     GetPromptRequestParams,
@@ -41,7 +45,9 @@ from pykit_tool.definition import Definition
 from pykit_tool.registry import HumanApprovalDeniedError, Registry, SensitivityDeniedError
 from pykit_tool.result import Result
 from pykit_tool.sensitivity import HumanApproval, ToolCall
-from pykit_tool.tool import ToolExecutionError
+from pykit_tool.tool import ToolInputError
+
+_logger = logging.getLogger(__name__)
 
 JsonObject = dict[str, JsonValue]
 
@@ -184,8 +190,8 @@ def create_server(
     async def _get_prompt(_ctx: ServerRequestContext[Any], params: GetPromptRequestParams) -> GetPromptResult:
         entry = prompt_map.get(params.name)
         if entry is None:
-            raise ValueError(f"prompt not found: {params.name}")
-        return await _await_if_needed(entry.handler(dict(params.arguments or {})))
+            raise MCPError(INVALID_PARAMS, f"prompt not found: {params.name}")
+        return await _run_handler("prompt", entry.handler, dict(params.arguments or {}))
 
     async def _list_resources(
         _ctx: ServerRequestContext[Any], _params: PaginatedRequestParams | None
@@ -204,11 +210,11 @@ def create_server(
     ) -> ReadResourceResult:
         uri = str(params.uri)
         if uri in resource_map:
-            return await _await_if_needed(resource_map[uri].handler(uri))
+            return await _run_handler("resource", resource_map[uri].handler, uri)
         for entry in resource_template_entries:
             if _resource_template_matches(entry.resource_template.uri_template, uri):
-                return await _await_if_needed(entry.handler(uri))
-        raise ValueError(f"resource not found: {uri}")
+                return await _run_handler("resource", entry.handler, uri)
+        raise MCPError(INVALID_PARAMS, f"resource not found: {uri}")
 
     async def _list_tools(
         _ctx: ServerRequestContext[Any], _params: PaginatedRequestParams | None
@@ -330,9 +336,8 @@ def create_server(
                         content=[TextContent(type="text", text=_denied_message(reason))],
                         is_error=True,
                     )
-                except ToolExecutionError as exc:
-                    # MCP reports tool execution failures in the result so the model can react.
-                    outcome = "tool_error"
+                except ToolInputError as exc:
+                    outcome = "validation_error"
                     error = str(exc)
                     return CallToolResult(content=[TextContent(type="text", text=error)], is_error=True)
                 if result.is_error:
@@ -350,35 +355,37 @@ def create_server(
                         )
                     output_validation = _validate_tool_output(tool.definition, result)
                     if not output_validation.valid:
-                        output_error = "; ".join(str(e.message) for e in output_validation.errors)
+                        error = "; ".join(str(e.message) for e in output_validation.errors)
                         outcome = "output_validation_error"
-                        error = output_error
                         return CallToolResult(
-                            content=[
-                                TextContent(
-                                    type="text",
-                                    text=f"output validation error: {output_error}",
-                                )
-                            ],
+                            content=[TextContent(type="text", text="output validation error")],
                             is_error=True,
                         )
                 return result_to_mcp_result(result)
             except Exception as exc:
+                # MCP reports tool failures in the result so the model can react. Exception
+                # text may carry secrets, so it goes to the logs and audit sink only.
                 outcome = "tool_error"
                 error = str(exc)
-                raise
-            finally:
-                await _audit_tool_call(
-                    tool_audit_sink,
-                    ToolAuditEvent(
-                        tool_name=tool_name,
-                        mcp_name=name,
-                        outcome=outcome,
-                        reason=reason,
-                        error=error,
-                        principal=principal,
-                    ),
+                _logger.exception("tool %r failed", tool_name)
+                return CallToolResult(
+                    content=[TextContent(type="text", text=f"tool {tool_name!r} failed")],
+                    is_error=True,
                 )
+            finally:
+                event = ToolAuditEvent(
+                    tool_name=tool_name,
+                    mcp_name=name,
+                    outcome=outcome,
+                    reason=reason,
+                    error=error,
+                    principal=principal,
+                )
+                try:
+                    await _audit_tool_call(tool_audit_sink, event)
+                except Exception:
+                    _logger.exception("tool audit sink failed for %r", tool_name)
+                    raise MCPError(INTERNAL_ERROR, "internal error") from None
 
     has_resources = bool(resource_entries or resource_template_entries)
     return Server(
@@ -460,6 +467,17 @@ async def _await_if_needed[T](value: T | Awaitable[T]) -> T:
     if inspect.isawaitable(value):
         return await value
     return value
+
+
+async def _run_handler[A, T](kind: str, handler: Callable[[A], T | Awaitable[T]], argument: A) -> T:
+    """Run an application handler, keeping its exception text off the wire."""
+    try:
+        return await _await_if_needed(handler(argument))
+    except MCPError:
+        raise
+    except Exception as exc:
+        _logger.exception("%s handler failed", kind)
+        raise MCPError(INTERNAL_ERROR, f"{kind} handler failed") from exc
 
 
 def _resource_template_matches(template: str, uri: str) -> bool:

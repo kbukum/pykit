@@ -16,6 +16,7 @@ from pykit_server.middleware import (
     RateLimiter,
     RateLimitMiddleware,
     ip_based_key,
+    trusted_proxy_key,
     user_based_key,
 )
 
@@ -222,9 +223,17 @@ class TestKeyExtractors:
         scope = _make_scope(client=("192.168.1.1", 9000))
         assert ip_based_key(scope) == "192.168.1.1"
 
-    def test_ip_based_key_from_forwarded(self) -> None:
-        scope = _make_scope(headers=[(b"x-forwarded-for", b"10.0.0.1, 10.0.0.2")])
-        assert ip_based_key(scope) == "10.0.0.1"
+    def test_ip_based_key_ignores_client_supplied_forwarding(self) -> None:
+        scope = _make_scope(headers=[(b"x-forwarded-for", b"10.0.0.1")], client=("203.0.113.9", 1))
+        assert ip_based_key(scope) == "203.0.113.9"
+
+    def test_trusted_proxy_key_takes_the_rightmost_untrusted_hop(self) -> None:
+        key = trusted_proxy_key(["10.0.0.0/8"])
+        headers = [(b"x-forwarded-for", b"1.2.3.4, 198.51.100.7, 10.0.0.2")]
+
+        assert key(_make_scope(headers=headers, client=("10.0.0.1", 1))) == "198.51.100.7"
+        assert key(_make_scope(headers=headers, client=("203.0.113.9", 1))) == "203.0.113.9"
+        assert key(_make_scope(client=("10.0.0.1", 1))) == "10.0.0.1"
 
     def test_user_based_key_with_user(self) -> None:
         scope = _make_scope(state={"user_id": "alice"})

@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
+from pykit_encryption.base import passphrase_bytes
+
 _SALT_SIZE = 16
 _NONCE_SIZE = 12
 _PBKDF2_ITERATIONS = 600_000
@@ -23,7 +25,7 @@ class ChaCha20Encryptor:
     """ChaCha20-Poly1305 authenticated encryption with PBKDF2-SHA256 key derivation."""
 
     def __init__(self, key: str) -> None:
-        self._passphrase = key.encode()
+        self._passphrase = passphrase_bytes(key)
 
     def _derive_key(self, salt: bytes) -> bytes:
         kdf = PBKDF2HMAC(

@@ -13,13 +13,14 @@ from pykit_encryption import AESGCMEncryptor, ChaCha20Encryptor, Encryptor
 
 # Each attempt runs the full key derivation, so keep the example count small.
 _EXAMPLES = settings(max_examples=15)
+_KEY = "property-passphrase"
 
 
 @pytest.mark.parametrize("encryptor_type", [AESGCMEncryptor, ChaCha20Encryptor])
 @_EXAMPLES
 @given(ciphertext=st.text(max_size=80) | st.binary(max_size=80).map(lambda b: base64.b64encode(b).decode()))
 def test_arbitrary_ciphertext_is_rejected(encryptor_type: type, ciphertext: str) -> None:
-    encryptor: Encryptor = encryptor_type("property-key")
+    encryptor: Encryptor = encryptor_type(_KEY)
     with pytest.raises((ValueError, InvalidTag)):
         encryptor.decrypt(ciphertext)
 
@@ -30,7 +31,7 @@ def test_arbitrary_ciphertext_is_rejected(encryptor_type: type, ciphertext: str)
 def test_any_tampered_byte_is_rejected(
     encryptor_type: type, plaintext: str, position: int, flip: int
 ) -> None:
-    encryptor: Encryptor = encryptor_type("property-key")
+    encryptor: Encryptor = encryptor_type(_KEY)
     data = bytearray(base64.b64decode(encryptor.encrypt(plaintext)))
     data[position % len(data)] ^= flip
     with pytest.raises(InvalidTag):
