@@ -44,5 +44,5 @@ result = await run_command(Command(program="long-task"), config)
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

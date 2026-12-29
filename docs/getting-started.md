@@ -59,7 +59,7 @@ uv run pytest core/packages/ contrib/
 ## Common Package Combinations
 
 | Use case | Packages |
-|----------|----------|
+| ---------- | ---------- |
 | Web service foundation | `pykit-config` + `pykit-logging` + `pykit-errors` |
 | gRPC service | above + `pykit-server` + `pykit-grpc` |
 | Database access | `pykit-database` + `pykit-resilience` |

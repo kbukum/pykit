@@ -8,10 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+
 - Updated vulnerable optional dependencies (Pillow, datasets, aiohttp, filelock, fsspec); `pykit-dataset` now requires `datasets>=5.0.1` and `Pillow>=13.0.0`.
 - Removed the orphan root `uv.lock`; `core/uv.lock` and `contrib/uv.lock` are the only lockfiles.
+- CI and `make check` audit every locked dependency (all extras) for vulnerabilities and licenses, scan the full history for secrets, and lint workflows.
+- Git hooks and tests drop git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE`, ...), and `pykit-git`'s CLI backend and test utilities no longer inherit them, so they cannot act on another repository. Git config injected through `GIT_CONFIG_*` no longer applies to the CLI backend.
+
+### Fixed
+
+- Malformed LLM, embedding, inference and OIDC responses raise the package's typed error instead of leaking `KeyError`, `TypeError` or `RecursionError`.
+- `parse_size` returns the default on overflow; `parse_cpu` rejects negative and non-finite values.
+- The release workflow writes distributions to the path it uploads.
 
 ### Added — Documentation & Project Hygiene
+
 - `CODE_OF_CONDUCT.md` — Contributor Covenant v2.1 (cross-sibling parity).
 - `SECURITY.md` — vulnerability disclosure policy, supply-chain section
   (Sigstore Trusted Publishing, CycloneDX SBOM, `pip-audit`).
@@ -47,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **README.md**: Added badges, contributing section, code of conduct, updated package descriptions
 
 ### Breaking Changes
+
 - **pykit-mcp requires `mcp>=2.2.0`** to pick up MCP security fixes. `create_server` returns an mcp 2.x `Server` that reports the configured version; tool failures and sensitivity/approval denials still come back as `is_error` tool results.
 - **pykit-kafka → pykit-messaging**: The `pykit-kafka` package has been replaced by `pykit-messaging`
   - Abstract protocols (`MessageProducer`, `MessageConsumer`, `Message`, `Event`) in `pykit_messaging`
@@ -56,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Old `pykit-kafka` package has been removed
 
 ### Migration
+
 - `from pykit_kafka import ...` → `from pykit_messaging import ...` (for types)
 - `from pykit_kafka import KafkaProducer` → `from pykit_messaging.kafka import KafkaProducer`
 - Dependency: `pykit-kafka` → `pykit-messaging[kafka]`

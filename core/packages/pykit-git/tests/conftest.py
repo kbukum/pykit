@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from pykit_git.cli.env import git_env
+
 
 @pytest.fixture
 def tmp_repo(tmp_path: Path) -> Path:
@@ -36,7 +38,7 @@ def run_git(repo_dir: Path, *args: str, env: dict[str, str] | None = None) -> st
         capture_output=True,
         text=True,
         check=True,
-        env=env,
+        env=git_env(env),
     )
     return result.stdout
 

@@ -78,5 +78,5 @@ Nodes are grouped by topological level. Nodes in the same level have no dependen
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

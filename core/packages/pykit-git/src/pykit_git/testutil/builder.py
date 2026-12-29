@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from pykit_git import repo as git_repo
+from pykit_git.cli.env import git_env
 
 
 class RepoBuilder:
@@ -61,7 +62,12 @@ class RepoBuilder:
     def with_checkout(self, branch: str) -> RepoBuilder:
         """Switch to the named branch."""
         subprocess.run(
-            ["git", "checkout", branch], cwd=self._root, capture_output=True, check=True, text=True
+            ["git", "checkout", branch],
+            cwd=self._root,
+            capture_output=True,
+            check=True,
+            text=True,
+            env=git_env(),
         )
         return self
 

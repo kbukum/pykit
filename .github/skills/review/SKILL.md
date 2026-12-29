@@ -21,7 +21,7 @@ Reviews are read-only unless fixes are authorized. For each real defect choose *
 Check placement and canonical reuse first for code changes. A blocker there stops acceptance; report any unperformed checks rather than claiming a complete review. Apply every relevant lens below, in order; load only its file, not the entire reference directory. For prose-only work, use documentation/claim checks rather than runtime test suites.
 
 | Trigger | Checklist |
-|---|---|
+| --- | --- |
 | Code placement, imports, exports, or package wiring | [Pass 00 — Structure and placement](references/00-structure-placement.md) |
 | Shared behavior or a proposed helper/adapter | [Pass 01 — Canonical-owner reuse](references/01-canonical-reuse.md) |
 | Runtime APIs, errors, concurrency, or composition | [Pass 02 — Principle conformance](references/02-principles.md) |

@@ -1,10 +1,11 @@
 # Security Policy
+
 This document explains which versions are supported and how to report security issues privately.
 
 ## Supported versions
 
 | Version | Supported |
-|---|---|
+| --- | --- |
 | 0.1.x | :white_check_mark: |
 
 ## Reporting a vulnerability

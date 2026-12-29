@@ -5,13 +5,13 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Facade
 
 | Package | Description |
-|---------|-------------|
+| --- | --- |
 | `pykit` | Lazy-loading facade that re-exports all sub-packages |
 
 ## Foundation
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-errors` | Standard error types with error codes, gRPC status mapping, RFC 7807 |
 | `pykit-config` | Configuration framework using Pydantic Settings |
 | `pykit-logging` | Structured logging with structlog integration |
@@ -24,7 +24,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Core
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-provider` | Provider protocols (request/response, stream, sink, duplex) |
 | `pykit-component` | Component lifecycle protocol — start, stop, health |
 | `pykit-bootstrap` | Application bootstrap and service wiring with lifecycle |
@@ -36,7 +36,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Data & Flow
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-pipeline` | Composable, pull-based async data pipelines |
 | `pykit-dag` | DAG execution engine with parallel task orchestration |
 | `pykit-worker` | Background worker and task processing |
@@ -46,7 +46,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Infrastructure
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-database` | Async database access with SQLAlchemy and asyncpg |
 | `pykit-cache` | cache client and caching utilities |
 | `pykit-storage` | Object/file storage abstraction — local and S3 backends |
@@ -56,14 +56,14 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Servers
 
 | Package | Description |
-|---------|-------------|
+| --- | --- |
 | `pykit-server` | gRPC server bootstrap plus folded HTTP middleware and interceptor ordering |
 | `pykit-grpc` | gRPC transport utilities and helpers |
 
 ## Security
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-auth` | JWT, API key, OIDC, and password authentication primitives |
 | `pykit-authz` | Default-deny RBAC + ABAC authorization engine |
 | `pykit-security` | TLS, secure headers, CORS, and token extraction policies |
@@ -71,7 +71,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## AI / ML
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-ai` | Shared AI vocabulary, multimodal content blocks, messages, streams, and budgets |
 | `pykit-llm` | LLM request/response and streaming abstractions |
 | `pykit-llm-providers` | LLM provider abstractions in core; OpenAI, Anthropic, Gemini, and common provider adapters live under `contrib/` |
@@ -89,7 +89,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Platform
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-discovery` | Service discovery with resilience-backed self-registration |
 | `pykit-process` | Process management utilities |
 | `pykit-workload` | Workload scheduling and management |
@@ -97,7 +97,7 @@ pykit is a **uv workspace** with a facade package, foundation packages under `co
 ## Testing & Data
 
 | Package | Description |
-|---------|-------------|
+| --------- | ------------- |
 | `pykit-testutil` | Test utilities for gRPC services |
 | `pykit-dataset` | Dataset collection, transformation, publishing |
 | `pykit-bench` | Generic accuracy benchmarking framework |

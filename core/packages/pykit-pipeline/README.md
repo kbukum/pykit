@@ -37,7 +37,7 @@ total = await collect(reduce(Pipeline.from_list([1, 2, 3]), 0, lambda acc, x: ac
 ## Operator reference
 
 | Operator | pykit API | Notes |
-|---|---|---|
+| --- | --- | --- |
 | map | `Pipeline.map(fn)` | Synchronous item transform. |
 | filter | `Pipeline.filter(predicate)` | Keeps matching values. |
 | batch | `Pipeline.batch(size)` | Fixed-size batches, final partial batch emitted. |
@@ -70,5 +70,5 @@ None — zero external dependencies.
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

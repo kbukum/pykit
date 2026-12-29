@@ -1,73 +1,23 @@
 name: Security
 
+# Called by CI on every change, and run weekly to catch new advisories.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: '0 3 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  codeql:
-    name: CodeQL
+  audit:
+    name: Dependency audit and SAST
     runs-on: ubuntu-latest
-    permissions:
-      security-events: write
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
         with:
-          languages: python
-          config-file: .github/codeql-config.yml
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
-
-  pip-audit:
-    name: pip-audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          python-version: "3.13"
-      - name: Export core requirements
-        run: uv export --only-group dev --format requirements-txt --no-emit-workspace | grep -v '^-e ' > requirements-dev.txt
-        working-directory: core
-      - name: Audit core requirements
-        run: uvx pip-audit -r core/requirements-dev.txt --strict --vulnerability-service osv
-      - name: Export contrib requirements
-        run: uv export --only-group dev --format requirements-txt --no-emit-workspace | grep -v '^-e ' > requirements-dev.txt
-        working-directory: contrib
-      - name: Audit contrib requirements
-        run: uvx pip-audit -r contrib/requirements-dev.txt --strict --vulnerability-service osv
-
-  bandit:
-    name: Bandit SAST
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          python-version: "3.13"
-      - name: Run bandit on core
-        run: uvx --from 'bandit[toml]' bandit -c pyproject.toml -lll -iii -r packages/ -f json -o ../bandit-core-report.json
-        working-directory: core
-        continue-on-error: true
-      - name: Run bandit on contrib
-        run: uvx --from 'bandit[toml]' bandit -c pyproject.toml -lll -iii -r . -x '**/.venv/**' -f json -o ../bandit-contrib-report.json
-        working-directory: contrib
-        continue-on-error: true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        if: always()
-        with:
-          name: bandit-report
-          path: |
-            bandit-core-report.json
-            bandit-contrib-report.json
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make audit

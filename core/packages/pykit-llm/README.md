@@ -3,6 +3,7 @@
 LLM provider abstractions with streaming support.
 
 Vendor-specific implementations live in split packages: **pykit-llm-openai**, **pykit-llm-anthropic**, and **pykit-llm-gemini**:
+
 - **OpenAI** — OpenAI-compatible provider (OpenAI, Azure, vLLM, llama.cpp)
 - **Anthropic** — Anthropic Claude provider
 - **Gemini** — Google Gemini provider
@@ -60,7 +61,7 @@ asyncio.run(main())
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples
 
 ## Architecture

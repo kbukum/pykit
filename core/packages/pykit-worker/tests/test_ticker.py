@@ -12,18 +12,19 @@ from pykit_worker.ticker import TickerWorker
 
 @pytest.mark.asyncio
 async def test_runs_on_interval() -> None:
+    second_tick = asyncio.Event()
     count = 0
 
     async def handler() -> None:
         nonlocal count
         count += 1
+        if count == 2:
+            second_tick.set()
 
     tw = TickerWorker("test", interval=0.02, handler=handler)
     await tw.start()
-    await asyncio.sleep(0.07)
+    await asyncio.wait_for(second_tick.wait(), timeout=5)
     await tw.stop()
-
-    assert count >= 2, f"expected ≥2 ticks, got {count}"
 
 
 @pytest.mark.asyncio
@@ -45,12 +46,15 @@ async def test_health_after_start() -> None:
 
 @pytest.mark.asyncio
 async def test_health_degraded_on_error() -> None:
+    ticked = asyncio.Event()
+
     async def boom() -> None:
+        ticked.set()
         raise RuntimeError("boom")
 
     tw = TickerWorker("err", interval=0.01, handler=boom)
     await tw.start()
-    await asyncio.sleep(0.03)
+    await asyncio.wait_for(ticked.wait(), timeout=5)
     h = await tw.health()
     assert h.status == HealthStatus.DEGRADED
     assert "boom" in h.message
@@ -73,9 +77,18 @@ def test_name() -> None:
 
 @pytest.mark.asyncio
 async def test_run_count() -> None:
-    tw = TickerWorker("cnt", interval=0.01, handler=_noop)
+    second_tick = asyncio.Event()
+    calls = 0
+
+    async def handler() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            second_tick.set()
+
+    tw = TickerWorker("cnt", interval=0.01, handler=handler)
     await tw.start()
-    await asyncio.sleep(0.035)
+    await asyncio.wait_for(second_tick.wait(), timeout=5)
     await tw.stop()
     assert tw.run_count >= 2
 

@@ -52,7 +52,7 @@ print(settings.is_production)  # False
 ### BaseSettings Fields
 
 | Field | Type | Default | Description |
-|-------|------|---------|-------------|
+| ------- | ------ | --------- | ------------- |
 | `service_name` | `str` | `"pykit-service"` | Service name |
 | `environment` | `str` | `"development"` | Deployment environment |
 | `service_address` | `str` | `"0.0.0.0"` | Service bind address |
@@ -83,5 +83,5 @@ settings = Settings.with_profile("docker")
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

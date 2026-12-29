@@ -116,5 +116,5 @@ Focused documentation checks verify that examples avoid hardcoded credentials an
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

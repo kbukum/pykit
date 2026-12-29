@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from pykit_errors import AppError
+from pykit_git.cli.env import git_env
 from pykit_git.cli.exec_runner import SubprocessExecutor
 from pykit_git.cli.manage import ManageBackend
 from pykit_git.cli.read import ReadBackend
@@ -69,7 +70,7 @@ def init(path: str | Path) -> Backend:
     """Initialize a new repository using git CLI."""
     abs_path = Path(path).resolve()
     abs_path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", str(abs_path)], capture_output=True, check=True)
+    subprocess.run(["git", "init", str(abs_path)], capture_output=True, check=True, env=git_env())
     return Backend(abs_path, executor=SubprocessExecutor(abs_path))
 
 
@@ -77,7 +78,7 @@ def init_bare(path: str | Path) -> Backend:
     """Initialize a new bare repository using git CLI."""
     abs_path = Path(path).resolve()
     abs_path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "--bare", str(abs_path)], capture_output=True, check=True)
+    subprocess.run(["git", "init", "--bare", str(abs_path)], capture_output=True, check=True, env=git_env())
     return Backend(abs_path, executor=SubprocessExecutor(abs_path))
 
 
@@ -91,6 +92,7 @@ def open(path: str | Path) -> Backend:
             capture_output=True,
             check=True,
             text=True,
+            env=git_env(),
         )
     except (FileNotFoundError, subprocess.CalledProcessError) as exc:
         raise repo_not_found(str(abs_path)) from exc
@@ -107,7 +109,9 @@ def clone(url: str, path: str | Path) -> Backend:
     """Clone a repository using git CLI."""
     abs_path = Path(path).resolve()
     try:
-        subprocess.run(["git", "clone", url, str(abs_path)], capture_output=True, check=True, text=True)
+        subprocess.run(
+            ["git", "clone", url, str(abs_path)], capture_output=True, check=True, text=True, env=git_env()
+        )
     except subprocess.CalledProcessError as exc:
         from pykit_git.errors import internal_error
 

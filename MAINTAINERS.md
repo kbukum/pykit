@@ -1,10 +1,11 @@
 # Maintainers
+
 This file lists the people responsible for pykit and explains how maintainership works.
 
 ## Core maintainers
 
 | Name | GitHub | Areas |
-|---|---|---|
+| --- | --- | --- |
 | K. Bukum | @kbukum | All packages |
 
 ## Bus factor: 1

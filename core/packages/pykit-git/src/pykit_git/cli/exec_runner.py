@@ -6,6 +6,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from pykit_git.cli.env import git_env
+
 
 @dataclass(frozen=True)
 class SubprocessExecutor:
@@ -22,6 +24,7 @@ class SubprocessExecutor:
             ["git", *args],
             cwd=self.cwd,
             capture_output=True,
+            env=git_env(),
         )
         if result.returncode != 0:
             from pykit_git.errors import internal_error
@@ -38,4 +41,5 @@ class SubprocessExecutor:
             ["git", *args],
             cwd=self.cwd,
             capture_output=True,
+            env=git_env(),
         )

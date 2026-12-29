@@ -34,7 +34,7 @@ exact shape before writing a new one.
 
 1. **Create the contrib package** (see the `new-package` skill for workspace wiring):
 
-   ```
+   ```text
    contrib/pykit-<domain>-<name>/
    ├── pyproject.toml        # deps: pykit-<domain>, pykit-errors, <sdk>
    ├── src/pykit_<domain>_<name>/

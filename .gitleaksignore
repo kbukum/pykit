@@ -1,0 +1,6 @@
+# Historical test fixtures (literal HS256 test keys and a fake JWT), not credentials.
+191940ce9c8064104bfb01d4436a1b9cbe53de15:packages/pykit-auth/tests/test_security_audit.py:generic-api-key:289
+191940ce9c8064104bfb01d4436a1b9cbe53de15:packages/pykit-integration/tests/test_integration.py:generic-api-key:374
+191940ce9c8064104bfb01d4436a1b9cbe53de15:packages/pykit-integration/tests/test_integration.py:generic-api-key:392
+191940ce9c8064104bfb01d4436a1b9cbe53de15:packages/pykit-integration/tests/test_integration.py:generic-api-key:412
+4135cc1c04084df9b11fa4b09f475e6793eba39e:packages/pykit-auth-oidc/tests/test_oidc_extended.py:generic-api-key:144

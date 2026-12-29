@@ -35,7 +35,7 @@ lower-layer Protocol and inject the implementation instead.
 
 ## Step 3 — Create the package layout
 
-```
+```text
 core/packages/pykit-<name>/
 ├── pyproject.toml
 ├── README.md

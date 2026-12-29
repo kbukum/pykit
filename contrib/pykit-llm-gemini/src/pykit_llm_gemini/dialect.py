@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from pykit_ai import ContentBlock, FinishReason, TextBlock, ToolUseBlock, Usage
-from pykit_llm.errors import LLMError, LLMErrorCode
+from pykit_llm.errors import LLMError, LLMErrorCode, malformed_response
 from pykit_llm.provider import ProviderBase
 from pykit_llm.types import (
     AssistantMessage,
@@ -69,7 +69,8 @@ class GeminiProvider(ProviderBase):
         err = _classify_status(resp.status_code)
         if err is not None:
             raise err
-        return _parse_response(resp.json())
+        with malformed_response("Gemini"):
+            return _parse_response(resp.json())
 
     async def stream(self, request: CompletionRequest) -> AsyncIterator[StreamChunk]:
         """Stream generateContent via SSE."""
@@ -87,8 +88,9 @@ class GeminiProvider(ProviderBase):
                 err = _classify_status(resp.status_code)
                 if err is not None:
                     raise err
-                async for chunk in _iter_sse(resp):
-                    yield chunk
+                with malformed_response("Gemini"):
+                    async for chunk in _iter_sse(resp):
+                        yield chunk
         except httpx.TimeoutException as exc:
             raise LLMError(str(exc), code=LLMErrorCode.TIMEOUT, retryable=True) from exc
         except httpx.ConnectError as exc:

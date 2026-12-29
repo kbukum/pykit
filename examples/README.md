@@ -3,7 +3,7 @@
 Practical, self-contained scripts demonstrating pykit packages.
 
 | File | What it shows |
-|------|--------------|
+| ------ | -------------- |
 | [`errors_and_config.py`](errors_and_config.py) | AppError hierarchy, BaseSettings env-var config, structured logging |
 | [`validation_and_encryption.py`](validation_and_encryption.py) | Fluent Validator chains, AES-GCM / Fernet encrypt-decrypt |
 | [`resilience_patterns.py`](resilience_patterns.py) | Circuit breaker, retry with backoff, token-bucket rate limiter |

@@ -11,7 +11,7 @@ Inspect the requested diff or tree and its close callers/callees. Flag workspace
 Use [validate](../../validate/SKILL.md) for scoped Makefile/uv gates. Load details only for applicable triggers.
 
 | Pass | Trigger and checks | Detail |
-|---|---|---|
+| --- | --- | --- |
 | Placement/reuse | Packages, adapters, shared concerns; correct ownership and downward dependencies | [00](00-structure-placement.md), [01](01-canonical-reuse.md) |
 | Correctness | Python behavior; typed causes, validated models, no broad unchecked values, mutable defaults, swallowed errors, or success fallbacks; context-managed cleanup | [02](02-principles.md), [04](04-quality.md) |
 | Concurrency | Async/tasks/locks/pools; structured ownership, bounded concurrency/queues/drain, cancellation propagation, no unjustified lock across blocking calls, injected clocks | [02](02-principles.md), [05](05-tests-tdd.md) |

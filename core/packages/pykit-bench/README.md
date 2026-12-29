@@ -58,5 +58,5 @@ print(f"F1: {metrics.f1:.3f}, Accuracy: {metrics.accuracy:.3f}")
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

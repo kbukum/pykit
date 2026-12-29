@@ -1,33 +1,80 @@
-# Pre-commit hooks for pykit.
-# Install: pip install pre-commit && pre-commit install
-# Run all: pre-commit run --all-files
+# Every hook runs on commit unless it names another stage. Install with `make hooks`; CI runs `make repo-check`.
+# Hooks that run tests or git drop git's repository variables (the Makefile or scripts/without-git-env.sh).
+# The staged-changes scan is read-only and keeps them so it sees the index being committed.
+minimum_pre_commit_version: "4.7.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
 
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.0
-    hooks:
-      - id: ruff
-        args: [--fix, --exit-non-zero-on-fix]
-      - id: ruff-format
-
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
         args: [--allow-multiple-documents]
       - id: check-toml
+      - id: check-json
       - id: check-merge-conflict
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: debug-statements
 
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+        name: secrets (staged changes)
+      - id: gitleaks
+        alias: gitleaks-history
+        name: secrets (full history)
+        entry: sh scripts/without-git-env.sh gitleaks git --redact --verbose
+        stages: [pre-push, manual]
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: f9ea9a3fc0aa417e7aa0eef0d2477acbc75278c3  # frozen: v0.25.0
+    hooks:
+      - id: markdownlint-cli2
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy (strict packages)
-        entry: bash -c 'cd core && uv run mypy'
-        language: system
-        types: [python]
+      - id: markdown-links
+        name: Markdown links and anchors (offline)
+        language: node
+        entry: sh scripts/without-git-env.sh remark --frail --quiet --ignore-path .gitignore --use remark-frontmatter --use remark-gfm --use remark-validate-links . .github
+        additional_dependencies:
+          - remark-cli@12.0.1
+          - remark-frontmatter@5.0.0
+          - remark-gfm@4.0.1
+          - remark-validate-links@13.1.0
+        types: [markdown]
         pass_filenames: false
+      - id: agent-guard
+        name: agent guard tests
+        language: system
+        entry: sh scripts/without-git-env.sh python3 .github/hooks/test_guard.py
+        files: ^\.github/hooks/
+        pass_filenames: false
+      - id: python-style
+        name: ruff format and lint
+        language: system
+        entry: make --no-print-directory fmt-check lint
+        types_or: [python, toml]
+        pass_filenames: false
+      - id: python-checks
+        name: types, imports and tests
+        language: system
+        entry: make --no-print-directory typecheck arch test
+        types_or: [python, toml]
+        pass_filenames: false
+        stages: [pre-push]

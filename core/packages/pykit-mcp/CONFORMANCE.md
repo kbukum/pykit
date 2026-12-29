@@ -5,9 +5,8 @@ This document tracks `pykit-mcp`'s conformance to the
 **2025-06-18**. The spec itself lives upstream; this file records what is
 implemented here, what is partial, and explicit deviations.
 
-
 | Capability | Status | Notes |
-|---|---|---|
+| --- | --- | --- |
 | tools/list + tools/call | Present | Backed by `pykit_tool.Registry`; per-call authz seam available. |
 | prompts/list + prompts/get | Present | Static prompt entries; `pykit_ai.prompt` owns shared prompt templates. |
 | resources/list + resources/read | Present | Static resources and template matching. |

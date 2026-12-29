@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pykit_git import BranchFilter, open_repo
+from pykit_git.cli.env import git_env
 
 
 def test_list_branches(tmp_repo: Path, create_branch: Callable[[Path, str], None]) -> None:
@@ -96,10 +97,14 @@ def test_config_set(tmp_repo: Path) -> None:
 
 
 def init_bare_remote(path: Path) -> Path:
-    subprocess.run(["git", "init", "--bare", str(path)], check=True, capture_output=True, text=True)
+    subprocess.run(
+        ["git", "init", "--bare", str(path)], check=True, capture_output=True, text=True, env=git_env()
+    )
     return path.resolve()
 
 
 def run_git(repo_dir: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=repo_dir, check=True, capture_output=True, text=True)
+    result = subprocess.run(
+        ["git", *args], cwd=repo_dir, check=True, capture_output=True, text=True, env=git_env()
+    )
     return result.stdout

@@ -69,5 +69,5 @@ cb = CircuitBreaker(CircuitBreakerConfig(
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — additional usage examples

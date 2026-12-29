@@ -24,7 +24,7 @@ make test-coverage P=<pkg>                # coverage for one package
 ## Core tasks
 
 | Intent | Command | Notes |
-|---|---|---|
+| --- | --- | --- |
 | Build | `make build P=<pkg>` | `uv build`; `W=` for a whole workspace |
 | Test | `make test P=<pkg> T=<pattern>` | pytest; `T=` maps to `-k` |
 | Lint | `make lint P=<pkg>` | ruff check |

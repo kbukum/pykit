@@ -27,19 +27,20 @@ chacha = new_encryptor("my-secret-key", Algorithm.CHACHA20)
 ## Algorithms
 
 | Algorithm | Enum | Best For |
-|-----------|------|----------|
+| --- | --- | --- |
 | AES-256-GCM (default) | `Algorithm.AES_GCM` | CPUs with AES-NI hardware acceleration |
 | ChaCha20-Poly1305 | `Algorithm.CHACHA20` | CPUs without AES-NI (ARM, older x86) |
 
 ## Key Derivation
 
 AES-GCM and ChaCha20-Poly1305 use **PBKDF2-SHA256** with:
+
 - **600,000 iterations**
 - **Random 16-byte salt** per encryption operation
 
 ## Ciphertext Format
 
-```
+```text
 base64(salt[16] || nonce[12] || ciphertext)
 ```
 
@@ -66,5 +67,5 @@ The salt is prepended so decryption can extract it and re-derive the key.
 
 ## See Also
 
-- [Main pykit README](../../README.md)
+- [Main pykit README](../../../README.md)
 - [tests/](tests/) — usage examples and test cases

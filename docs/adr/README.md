@@ -20,8 +20,8 @@ as the starting point.
 
 ## Index
 
-| #     | Title                                              | Status   |
-|-------|----------------------------------------------------|----------|
+| # | Title | Status |
+| --- | --- | --- |
 | [0000](0000-template.md) | Template | — |
 | [0001](0001-layered-package-architecture.md) | Layered Package Architecture | Accepted |
 

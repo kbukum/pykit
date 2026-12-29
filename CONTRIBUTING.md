@@ -1,4 +1,5 @@
 # Contributing to pykit
+
 Use this guide to set up the repo, make changes safely, and open a clean pull request.
 
 ## Code of Conduct
@@ -36,7 +37,7 @@ Each package has its own `pyproject.toml`, `src/<package_name>/` layout, and `te
 Most contributors can work from the repo root with `make`:
 
 | Task | Command |
-|---|---|
+| --- | --- |
 | Show available commands | `make help` |
 | Sync dependencies | `make sync` |
 | Fast validation | `make check-fast` |
@@ -78,7 +79,7 @@ make check-fast
 ## Code style
 
 | Rule | Setting |
-|---|---|
+| --- | --- |
 | Formatter / linter | [Ruff](https://docs.astral.sh/ruff/) |
 | Line length | 110 |
 | Type checker | [mypy](https://mypy-lang.org/) |
@@ -144,7 +145,7 @@ pykit enforces a layered architecture with [import-linter](https://import-linter
 At a high level, the stack moves from foundations upward:
 
 | Layer group | Packages |
-|---|---|
+| --- | --- |
 | Foundation | `pykit-errors`, `pykit-config`, `pykit-logging` |
 | Core capabilities | `pykit-validation`, `pykit-encryption`, `pykit-util`, `pykit-version`, `pykit-media` |
 | Contracts and patterns | `pykit-hook`, `pykit-provider`, `pykit-component`, `pykit-resilience`, `pykit-schema` |
@@ -203,7 +204,7 @@ If you add or move packages, update `domains.toml` so the `make check-<domain>` 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 | Prefix | Use for |
-|---|---|
+| --- | --- |
 | `feat:` | New features |
 | `fix:` | Bug fixes |
 | `docs:` | Documentation only |

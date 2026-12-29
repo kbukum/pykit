@@ -13,7 +13,7 @@ Match capability and behavior, not symbols or layouts. Follow the [baseline](../
 Compare public APIs, invariants, and failures in `../rskit` and `../gokit`. The strongest implementation sets the direction for each capability; never weaken a better implementation for parity.
 
 | Level | Use |
-|---|---|
+| --- | --- |
 | Full | Shared infrastructure Python can support well: errors, config, providers, resilience, transport, and data |
 | Light | Common Python use cases with heavy processing owned elsewhere; media retains detection, metadata, cheap image operations, time/spatial types, and subtitles |
 | Kit-only | Language/framework-specific capabilities; heavy media stays rskit-only, Axum maps to Python server behavior, and ConnectRPC has no required Python peer |

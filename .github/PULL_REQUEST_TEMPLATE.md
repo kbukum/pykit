@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD041 -->
 ## Description
 
 <!-- Provide a clear and concise description of your changes -->
@@ -48,7 +49,7 @@
 
 <!-- Optional: show test output, screenshots, or logs demonstrating your changes work -->
 
-```
+```text
 $ uv run pytest core/packages/pykit-<name>/
 # or
 $ uv run pytest contrib/pykit-<name>/

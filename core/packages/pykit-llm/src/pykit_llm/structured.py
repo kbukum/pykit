@@ -58,7 +58,7 @@ class StructuredOutput[T]:
         extracted = self._extract_json(text)
         try:
             data = json.loads(extracted)
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
             raise ParseError(f"Invalid JSON: {exc}", raw_text=text) from exc
 
         try:
