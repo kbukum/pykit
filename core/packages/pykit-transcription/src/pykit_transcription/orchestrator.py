@@ -77,14 +77,16 @@ class ChunkedTranscriber:
 
         semaphore = asyncio.Semaphore(self._config.max_concurrent)
         results: list[tuple[ChunkPlan, list[TranscriptSegment]]] = []
+        failed: list[ChunkPlan] = []
 
         async def process_chunk(chunk: ChunkPlan) -> None:
             async with semaphore:
                 progress.current_chunk = chunk.index
                 try:
-                    segments = await self._backend.transcribe_chunk(audio_path, self._config)
+                    segments = await self._backend.transcribe_chunk(audio_path, chunk, self._config)
                     results.append((chunk, segments))
                 except Exception as exc:
+                    failed.append(chunk)
                     progress.errors.append(f"Chunk {chunk.index}: {exc}")
                 finally:
                     progress.completed_chunks += 1
@@ -107,4 +109,5 @@ class ChunkedTranscriber:
             language=self._config.language.value,
             duration_secs=duration_secs,
             model=self._config.model,
+            failed_chunks=tuple(sorted(failed, key=lambda c: c.index)),
         )

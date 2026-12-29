@@ -188,11 +188,13 @@ class _FakeBackend:
     def __init__(self, fail_chunks: set[int] | None = None) -> None:
         self._fail_chunks = fail_chunks or set()
         self.calls: list[Path] = []
+        self.chunks: list[ChunkPlan] = []
 
     async def transcribe_chunk(
-        self, audio_path: Path, config: TranscriptionConfig
+        self, audio_path: Path, chunk: ChunkPlan, config: TranscriptionConfig
     ) -> list[TranscriptSegment]:
         self.calls.append(audio_path)
+        self.chunks.append(chunk)
         if len(self.calls) in self._fail_chunks:
             raise RuntimeError(f"Simulated failure for call {len(self.calls)}")
         return [
@@ -226,6 +228,13 @@ class TestChunkedTranscriber:
         assert result.segment_count == 3
         assert result.language == "tr"
         assert len(backend.calls) == 3
+        assert [(c.start_secs, c.end_secs) for c in backend.chunks] == [
+            (0.0, 600.0),
+            (600.0, 1200.0),
+            (1200.0, 1500.0),
+        ]
+        assert [s.start_secs for s in result.segments] == [0.0, 600.0, 1200.0]
+        assert result.failed_chunks == ()
 
     def test_progress_callback(self) -> None:
         backend = _FakeBackend()
@@ -268,6 +277,12 @@ class TestChunkedTranscriber:
         result = asyncio.run(transcriber.transcribe("/tmp/audio.wav", duration_secs=900.0))
         # 3 chunks total, 1 failed → 2 segments
         assert result.segment_count == 2
+        assert [c.index for c in result.failed_chunks] == [1]
+
+    @pytest.mark.parametrize("field", ["chunk_duration_secs", "max_concurrent"])
+    def test_non_positive_limits_rejected(self, field: str) -> None:
+        with pytest.raises(ValueError, match=field):
+            TranscriptionConfig(**{field: 0})
 
     def test_all_chunks_fail_raises(self) -> None:
         backend = _FakeBackend(fail_chunks={1, 2, 3})

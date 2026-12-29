@@ -64,6 +64,11 @@ class TranscriptionConfig:
     silence_threshold_db: float = -40.0
     min_silence_duration_secs: float = 0.5
 
+    def __post_init__(self) -> None:
+        for name in ("chunk_duration_secs", "max_concurrent"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be positive")
+
 
 @dataclass(frozen=True)
 class TranscriptWord:
@@ -119,12 +124,15 @@ class TranscriptResult:
         language: The primary detected/requested language.
         duration_secs: Total audio duration in seconds.
         model: Model identifier used for transcription.
+        failed_chunks: Ranges that could not be transcribed; non-empty means
+            ``segments`` has gaps.
     """
 
     segments: tuple[TranscriptSegment, ...]
     language: str
     duration_secs: float
     model: str = ""
+    failed_chunks: tuple[ChunkPlan, ...] = ()
 
     @property
     def full_text(self) -> str:

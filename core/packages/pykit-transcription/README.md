@@ -27,8 +27,8 @@ result = await transcriber.transcribe("/path/to/audio.wav", duration_secs=1800.0
 
 ## Notes
 
-- Works with any backend that implements `TranscriptionBackend`.
-- `ChunkedTranscriber.transcribe()` supports optional duration, silence-point, and progress-callback inputs.
+- Works with any backend that implements `TranscriptionBackend`; each call receives the source path and the `ChunkPlan` range to transcribe.
+- `ChunkedTranscriber.transcribe()` supports optional duration, silence-point, and progress-callback inputs. Ranges that fail are listed in `TranscriptResult.failed_chunks`.
 - `pykit-transcription` depends only on `pykit-errors`.
 
 ## See also
