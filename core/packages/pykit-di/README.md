@@ -4,11 +4,7 @@ Dependency injection container with eager, lazy, and singleton registration mode
 
 ## Installation
 
-```bash
-pip install pykit-di
-# or
-uv add pykit-di
-```
+See [Install](../../../README.md#install).
 
 ## Quick Start
 

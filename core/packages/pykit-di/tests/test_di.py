@@ -30,17 +30,18 @@ class TestEagerRegistration:
         c.register("svc", lambda: "hello", RegistrationMode.EAGER)
         assert c.resolve("svc") == "hello"
 
+    def test_factory_can_resolve_dependencies(self) -> None:
+        c = Container()
+        c.register_instance("dsn", "db://local")
+        c.register("svc", lambda: f"service@{c.resolve('dsn', str)}")
+        assert c.resolve("svc", str) == "service@db://local"
+
     def test_resolve_returns_same_instance(self) -> None:
         c = Container()
         obj = object()
         c.register("svc", lambda: obj, RegistrationMode.EAGER)
         assert c.resolve("svc") is obj
         assert c.resolve("svc") is obj
-
-
-# ---------------------------------------------------------------------------
-# Lazy registration
-# ---------------------------------------------------------------------------
 
 
 class TestLazyRegistration:
