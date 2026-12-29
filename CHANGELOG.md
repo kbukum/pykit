@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `WarnOnlyVerifier` no longer reports skill packs as trusted.
 - Tool calls validate input before sensitivity predicates, and type mismatches deny.
 - MCP servers and inference adapters no longer drop required human approval; MCP deciders receive the authenticated principal, empty allow-lists expose nothing, and unannotated remote tools are destructive.
+- Log masking covers nested values, sensitive assignments inside text and formatted tracebacks.
 
 ### Fixed
 
@@ -67,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-logging**: `masking_processor` formats `exc_info` into `exception`, recurses into containers (sets become lists) and calls the `Masker` with an empty value to detect key-based redaction.
 - **pykit-tool**: `Registry.call` raises `ToolInputError` for input that does not match the tool's schema; sensitivity predicates deny values of the wrong type. `@tool` functions with one model or dataclass parameter now advertise that type's fields as their input schema.
 - **pykit-mcp**: `allowed_tools=[]` exposes no tools; `ToolAuthorizationRequest` requires `principal`; deciders receive the token identity or `anonymous` instead of `mcp`; calls requiring human approval are denied without `human_approval`; unannotated or unhinted remote tools convert to `destructive`.
 - **pykit-inference**: deciders that require human approval now deny predictions.
