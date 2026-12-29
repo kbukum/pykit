@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
-from pykit_sse import SSEClient, SSEEvent, SSEHub
+from pykit_sse import SSEClient, SSEClientClosedError, SSEEvent, SSEHub
 
 
 @pytest.mark.asyncio
@@ -20,3 +22,21 @@ async def test_slow_subscriber_queue_is_bounded() -> None:
     assert slow.dropped_events == 50
     first = await slow.receive()
     assert first.data == "50"
+
+
+@pytest.mark.asyncio
+async def test_shutdown_wakes_waiting_receivers() -> None:
+    hub = SSEHub()
+    client = SSEClient("c")
+    hub.register(client)
+    receivers = [asyncio.create_task(client.receive()) for _ in range(2)]
+    await asyncio.sleep(0)
+
+    await hub.shutdown()
+
+    async with asyncio.timeout(1):
+        for receiver in receivers:
+            with pytest.raises(SSEClientClosedError):
+                await receiver
+    with pytest.raises(SSEClientClosedError):
+        await client.receive()

@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from pykit_sse import SSEClient, SSEComponent, SSEEvent, SSEHub
+from pykit_sse import SSEClient, SSEClientClosedError, SSEComponent, SSEEvent, SSEHub
 
 # ---------------------------------------------------------------------------
 # Filter function edge cases
@@ -163,7 +163,8 @@ class TestShutdownDuringBroadcast:
         assert c.closed
 
         await c.send(SSEEvent(data="nope"))
-        assert c.queue.empty()
+        with pytest.raises(SSEClientClosedError):
+            await c.receive()
 
 
 # ---------------------------------------------------------------------------

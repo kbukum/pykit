@@ -8,7 +8,7 @@ errors · config · logging · validation · encryption · util · version · sc
 
 ## 🔧 Patterns  (`make check-patterns`)
 
-component · hook · provider · di
+component · hook · provider
 
 ## 🔄 Cross-cutting  (`make check-crosscutting`)
 
@@ -40,4 +40,4 @@ media · transcription
 
 ## ⚙️ Infra  (`make check-infra`)
 
-workload · bench · dataset · testutil · integration
+workload · bench · dataset · testutil

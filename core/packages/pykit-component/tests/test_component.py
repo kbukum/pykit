@@ -349,6 +349,38 @@ class TestPartialStartFailure:
         # "a" started, "b" attempted (raised), "c" never reached
         assert order == ["a", "b"]
 
+    @pytest.mark.asyncio
+    async def test_partially_started_component_is_stopped(self) -> None:
+        r = Registry()
+        stops: list[str] = []
+        r.register(MockComponent("a", stop_order=stops, stop_err=ValueError("a stop")))
+        r.register(MockComponent("b", stop_order=stops, start_err=RuntimeError("b boom")))
+
+        with pytest.raises(RuntimeError, match="b boom") as exc_info:
+            await r.start_all()
+
+        assert stops == ["b", "a"]
+        assert any("a stop" in note for note in exc_info.value.__notes__)
+        assert r.state("a") == State.FAILED
+
+    @pytest.mark.asyncio
+    async def test_hung_stop_does_not_block_others(self) -> None:
+        class _Hung(MockComponent):
+            async def stop(self) -> None:
+                await asyncio.Event().wait()
+
+        r = Registry(stop_timeout=0.01)
+        stops: list[str] = []
+        r.register(MockComponent("a", stop_order=stops))
+        r.register(_Hung("b"))
+        await r.start_all()
+
+        async with asyncio.timeout(1):
+            results = await r.stop_all_detailed()
+
+        assert stops == ["a"]
+        assert isinstance(results[0].error, TimeoutError)
+
 
 # ---------------------------------------------------------------------------
 # GAP 4: Multiple stop_all (idempotency)

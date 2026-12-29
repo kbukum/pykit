@@ -30,7 +30,6 @@ members = [
     "pykit-dag",
     "pykit-database",
     "pykit-dataset",
-    "pykit-di",
     "pykit-discovery",
     "pykit-embedding",
     "pykit-encryption",
@@ -40,7 +39,6 @@ members = [
     "pykit-hook",
     "pykit-httpclient",
     "pykit-inference",
-    "pykit-integration",
     "pykit-llm",
     "pykit-logging",
     "pykit-mcp",
@@ -2578,7 +2576,6 @@ dependencies = [
     { name = "pykit-dag" },
     { name = "pykit-database" },
     { name = "pykit-dataset" },
-    { name = "pykit-di" },
     { name = "pykit-discovery" },
     { name = "pykit-embedding" },
     { name = "pykit-encryption" },
@@ -2627,7 +2624,6 @@ requires-dist = [
     { name = "pykit-dag", editable = "packages/pykit-dag" },
     { name = "pykit-database", editable = "packages/pykit-database" },
     { name = "pykit-dataset", editable = "packages/pykit-dataset" },
-    { name = "pykit-di", editable = "packages/pykit-di" },
     { name = "pykit-discovery", editable = "packages/pykit-discovery" },
     { name = "pykit-embedding", editable = "packages/pykit-embedding" },
     { name = "pykit-encryption", editable = "packages/pykit-encryption" },
@@ -2871,7 +2867,6 @@ dev = [
     { name = "pykit-dag" },
     { name = "pykit-database" },
     { name = "pykit-dataset" },
-    { name = "pykit-di" },
     { name = "pykit-discovery" },
     { name = "pykit-embedding" },
     { name = "pykit-encryption" },
@@ -2881,7 +2876,6 @@ dev = [
     { name = "pykit-hook" },
     { name = "pykit-httpclient" },
     { name = "pykit-inference" },
-    { name = "pykit-integration" },
     { name = "pykit-llm" },
     { name = "pykit-llm-anthropic" },
     { name = "pykit-llm-common" },
@@ -2951,7 +2945,6 @@ dev = [
     { name = "pykit-dag", editable = "packages/pykit-dag" },
     { name = "pykit-database", editable = "packages/pykit-database" },
     { name = "pykit-dataset", editable = "packages/pykit-dataset" },
-    { name = "pykit-di", editable = "packages/pykit-di" },
     { name = "pykit-discovery", editable = "packages/pykit-discovery" },
     { name = "pykit-embedding", editable = "packages/pykit-embedding" },
     { name = "pykit-encryption", editable = "packages/pykit-encryption" },
@@ -2961,7 +2954,6 @@ dev = [
     { name = "pykit-hook", editable = "packages/pykit-hook" },
     { name = "pykit-httpclient", editable = "packages/pykit-httpclient" },
     { name = "pykit-inference", editable = "packages/pykit-inference" },
-    { name = "pykit-integration", editable = "packages/pykit-integration" },
     { name = "pykit-llm", editable = "packages/pykit-llm" },
     { name = "pykit-llm-anthropic", editable = "../contrib/pykit-llm-anthropic" },
     { name = "pykit-llm-common", editable = "../contrib/pykit-llm-common" },
@@ -3092,17 +3084,6 @@ requires-dist = [
     { name = "pillow", marker = "extra == 'web'", specifier = ">=13.0.0" },
 ]
 provides-extras = ["huggingface", "kaggle", "web", "all"]
-
-[[package]]
-name = "pykit-di"
-version = "0.1.0"
-source = { editable = "packages/pykit-di" }
-dependencies = [
-    { name = "pykit-errors" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pykit-errors", editable = "packages/pykit-errors" }]
 
 [[package]]
 name = "pykit-discovery"
@@ -3274,41 +3255,6 @@ requires-dist = [
     { name = "pykit-tool", editable = "packages/pykit-tool" },
 ]
 provides-extras = ["all"]
-
-[[package]]
-name = "pykit-integration"
-version = "0.1.0"
-source = { editable = "packages/pykit-integration" }
-dependencies = [
-    { name = "pykit-auth" },
-    { name = "pykit-authz" },
-    { name = "pykit-bootstrap" },
-    { name = "pykit-component" },
-    { name = "pykit-config" },
-    { name = "pykit-di" },
-    { name = "pykit-errors" },
-    { name = "pykit-logging" },
-    { name = "pykit-pipeline" },
-    { name = "pykit-provider" },
-    { name = "pykit-resilience" },
-    { name = "pykit-validation" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "pykit-auth", editable = "packages/pykit-auth" },
-    { name = "pykit-authz", editable = "packages/pykit-authz" },
-    { name = "pykit-bootstrap", editable = "packages/pykit-bootstrap" },
-    { name = "pykit-component", editable = "packages/pykit-component" },
-    { name = "pykit-config", editable = "packages/pykit-config" },
-    { name = "pykit-di", editable = "packages/pykit-di" },
-    { name = "pykit-errors", editable = "packages/pykit-errors" },
-    { name = "pykit-logging", editable = "packages/pykit-logging" },
-    { name = "pykit-pipeline", editable = "packages/pykit-pipeline" },
-    { name = "pykit-provider", editable = "packages/pykit-provider" },
-    { name = "pykit-resilience", editable = "packages/pykit-resilience" },
-    { name = "pykit-validation", editable = "packages/pykit-validation" },
-]
 
 [[package]]
 name = "pykit-llm"

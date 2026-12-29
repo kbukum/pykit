@@ -23,7 +23,7 @@ on nothing higher):
 2. **Utilities** — `pykit-validation`, `pykit-encryption`, `pykit-util`,
    `pykit-version`, `pykit-media`
 3. **Patterns** — `pykit-provider`, `pykit-component`, `pykit-resilience`
-4. **Frameworks** — `pykit-di`, `pykit-bootstrap`, `pykit-observability`
+4. **Frameworks** — `pykit-bootstrap`, `pykit-observability`
 5. **Data & Flow** — `pykit-pipeline`, `pykit-dag`, `pykit-worker`,
    `pykit-sse`, `pykit-stateful`
 6. **Security** — `pykit-auth`, `pykit-authz`, `pykit-security`
@@ -48,7 +48,7 @@ in `pyproject.toml` under `[tool.importlinter]`. CI runs
 
 - New packages must be placed in the correct layer; the lint rule fails CI
   if violated.
-- Cross-layer wiring lives in `pykit-bootstrap` and `pykit-di`; foundation
+- Cross-layer wiring lives in `pykit-bootstrap`; foundation
   packages remain independently testable and reusable.
 - A small upfront cost: foundation packages duplicate single-method
   Protocols (e.g. `worker.Broadcaster`) instead of importing concrete

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import threading
 from dataclasses import dataclass
 
@@ -28,13 +27,16 @@ class Registry:
     """Manages component lifecycle with deterministic ordering.
 
     Components are started in registration order and stopped in reverse order.
+    Each ``stop`` is bounded by ``stop_timeout`` seconds and must be safe to call
+    after a failed ``start``.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, stop_timeout: float = 30.0) -> None:
         self._entries: list[_Entry] = []
         self._lookup: dict[str, _Entry] = {}
         self._lock = threading.Lock()
         self._lifecycle_lock = asyncio.Lock()
+        self._stop_timeout = stop_timeout
 
     def register(self, component: Component) -> None:
         """Add a component.
@@ -57,7 +59,8 @@ class Registry:
         """Start all startable components in registration order.
 
         Components in ``CREATED``, ``STOPPED``, or ``FAILED`` state are eligible to start.
-        A failure rolls back already-started components in reverse order.
+        A failure stops the failing component and rolls back already-started ones in
+        reverse order; rollback errors are attached to the raised exception as notes.
         """
         async with self._lifecycle_lock:
             with self._lock:
@@ -73,17 +76,12 @@ class Registry:
                 self._set_state(entry, State.STARTING)
                 try:
                     await entry.component.start()
-                except Exception:
+                except BaseException as exc:
+                    await self._rollback([*started, entry], exc)
                     self._set_state(entry, State.FAILED)
-                    await self._rollback_started(started)
                     raise
-                except BaseException:
-                    self._set_state(entry, State.FAILED)
-                    await self._rollback_started(started)
-                    raise
-                else:
-                    self._set_state(entry, State.RUNNING)
-                    started.append(entry)
+                self._set_state(entry, State.RUNNING)
+                started.append(entry)
 
     async def stop_all(self) -> None:
         """Stop all running components in reverse registration order.
@@ -106,7 +104,7 @@ class Registry:
             for entry in entries:
                 self._set_state(entry, State.STOPPING)
                 try:
-                    await entry.component.stop()
+                    await self._stop(entry)
                 except Exception as exc:
                     self._set_state(entry, State.FAILED)
                     results.append(StopResult(name=entry.component.name, error=exc))
@@ -145,10 +143,17 @@ class Registry:
         with self._lock:
             entry.state = state
 
-    async def _rollback_started(self, started: list[_Entry]) -> None:
-        for entry in reversed(started):
+    async def _stop(self, entry: _Entry) -> None:
+        async with asyncio.timeout(self._stop_timeout):
+            await entry.component.stop()
+
+    async def _rollback(self, entries: list[_Entry], cause: BaseException) -> None:
+        for entry in reversed(entries):
             self._set_state(entry, State.STOPPING)
-            with contextlib.suppress(Exception):
-                await entry.component.stop()
-            if self.state(entry.component.name) == State.STOPPING:
+            try:
+                await self._stop(entry)
+            except Exception as exc:
+                cause.add_note(f"rollback of component '{entry.component.name}' failed: {exc!r}")
+                self._set_state(entry, State.FAILED)
+            else:
                 self._set_state(entry, State.STOPPED)

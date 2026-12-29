@@ -62,5 +62,5 @@ class TestHookContext:
         result = registry.emit(PingEvent(), {"phase": "test"})
 
         assert calls == ["fail:ping", "after:ping"]
-        assert isinstance(result.error, ValueError)
-        assert str(result.error) == "still running"
+        assert isinstance(result.error, ExceptionGroup)
+        assert [str(e) for e in result.error.exceptions] == ["boom", "still running"]

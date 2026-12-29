@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
 from pykit_hook.registry import Registry
 from pykit_hook.types import (
     Action,
@@ -224,3 +226,19 @@ class TestRegistry:
         reg.emit(PingEvent(value="test"))
         assert len(ping_calls) == 1
         assert len(pong_calls) == 0
+
+    @pytest.mark.asyncio
+    async def test_every_handler_failure_is_reported(self) -> None:
+        def fail(message: str):
+            def handler(_event: object) -> Result:
+                raise RuntimeError(message)
+
+            return handler
+
+        reg = Registry()
+        reg.on(PING, fail("first"))
+        reg.on(PING, fail("second"))
+
+        for result in (reg.emit(PingEvent(value="x")), await reg.emit_async(PingEvent(value="x"))):
+            assert isinstance(result.error, ExceptionGroup)
+            assert [str(e) for e in result.error.exceptions] == ["first", "second"]

@@ -25,7 +25,6 @@ Each package has its own `README.md` with API details. Core packages live in `co
 | `pykit-component` | Component lifecycle protocol: start, stop, health |
 | `pykit-resilience` | Retry, circuit breaker, bulkhead, rate limiter, timeout |
 | `pykit-hook` | Event hooks |
-| `pykit-di` | Dependency injection container |
 | `pykit-bootstrap` | Application bootstrap and wiring with lifecycle |
 | `pykit-observability` | OpenTelemetry tracing, metrics and context propagation |
 | `pykit-chain` | Sequential chains with progress, cancellation and cleanup |
@@ -81,7 +80,6 @@ Each package has its own `README.md` with API details. Core packages live in `co
 | Package | Description |
 | --- | --- |
 | `pykit-testutil` | Test fixtures, fakes and gRPC test servers |
-| `pykit-integration` | Cross-layer integration tests |
 
 ## Contrib adapters
 

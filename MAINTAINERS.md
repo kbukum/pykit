@@ -13,7 +13,7 @@ This file lists the people responsible for pykit and explains how maintainership
 pykit currently has a **single core maintainer**. That is a real sustainability risk for a project of this size. We are actively looking for contributors who want to grow into co-maintainer roles, especially in these areas:
 
 - **Foundation** — `pykit-errors`, `pykit-config`, `pykit-logging`, `pykit-validation`
-- **Patterns** — `pykit-provider`, `pykit-component`, `pykit-resilience`, `pykit-di`, `pykit-bootstrap`, `pykit-observability`
+- **Patterns** — `pykit-provider`, `pykit-component`, `pykit-resilience`, `pykit-bootstrap`, `pykit-observability`
 - **Data and flow** — `pykit-pipeline`, `pykit-dag`, `pykit-worker`
 - **Infrastructure** — `pykit-database`, `pykit-cache`, `pykit-messaging`, `pykit-storage`, `pykit-httpclient`
 - **Servers** — `pykit-server`, `pykit-grpc`

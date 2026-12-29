@@ -6,7 +6,7 @@ import pytest
 
 from pykit_component import Component, Description, HealthStatus
 from pykit_errors import InvalidInputError
-from pykit_sse import SSEClient, SSEComponent, SSEEvent, SSEHub
+from pykit_sse import SSEClient, SSEClientClosedError, SSEComponent, SSEEvent, SSEHub
 
 # ---------------------------------------------------------------------------
 # SSEEvent
@@ -117,7 +117,8 @@ class TestSSEClient:
         c = SSEClient("c1")
         c.close()
         await c.send(SSEEvent(data="nope"))
-        assert c.queue.empty()
+        with pytest.raises(SSEClientClosedError):
+            await c.receive()
 
 
 # ---------------------------------------------------------------------------

@@ -22,7 +22,6 @@ dependencies = [
     "pykit-component",
     "pykit-resilience",
     # Layer 3 — frameworks
-    "pykit-di",
     "pykit-bootstrap",
     "pykit-observability",
     "pykit-security",
