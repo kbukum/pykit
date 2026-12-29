@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import abc
-import os
 import subprocess
 from datetime import datetime
 
+from pykit_git.cli.env import git_env
 from pykit_git.cli.exec_runner import SubprocessExecutor
 from pykit_git.cli.read import _parse_oid
 from pykit_git.errors import internal_error, merge_conflict
@@ -239,15 +239,13 @@ class WriteBackend(abc.ABC):
         return entries
 
 
-def _commit_env(options: CommitOptions) -> dict[str, str] | None:
-    if options.author is None and options.committer is None:
-        return None
-    env = dict(os.environ)
+def _commit_env(options: CommitOptions) -> dict[str, str]:
+    overrides: dict[str, str] = {}
     if options.author is not None:
-        env.update(_signature_env("AUTHOR", options.author))
+        overrides.update(_signature_env("AUTHOR", options.author))
     if options.committer is not None:
-        env.update(_signature_env("COMMITTER", options.committer))
-    return env
+        overrides.update(_signature_env("COMMITTER", options.committer))
+    return git_env(overrides)
 
 
 def _signature_env(prefix: str, signature: Signature) -> dict[str, str]:

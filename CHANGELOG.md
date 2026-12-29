@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated vulnerable optional dependencies (Pillow, datasets, aiohttp, filelock, fsspec); `pykit-dataset` now requires `datasets>=5.0.1` and `Pillow>=13.0.0`.
 - Removed the orphan root `uv.lock`; `core/uv.lock` and `contrib/uv.lock` are the only lockfiles.
 - CI and `make check` audit every locked dependency (all extras) for vulnerabilities and licenses, scan the full history for secrets, and lint workflows.
+- Git hooks and tests drop git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE`, ...), and `pykit-git`'s CLI backend and test utilities no longer inherit them, so they cannot act on another repository. Git config injected through `GIT_CONFIG_*` no longer applies to the CLI backend.
 
 ### Fixed
 

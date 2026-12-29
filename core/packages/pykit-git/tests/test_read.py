@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -13,6 +12,7 @@ import pytest
 
 from pykit_errors import AppError
 from pykit_git import BlameOptions, EntryKind, EntryState, FileStatus, LogOptions, open_repo
+from pykit_git.cli.env import git_env
 
 
 def test_diff_added(
@@ -262,7 +262,9 @@ def test_grep(tmp_repo: Path, commit_file: Callable[[Path, str, str, str], None]
 
 
 def checkout(repo_dir: Path, refname: str) -> None:
-    subprocess.run(["git", "checkout", refname], cwd=repo_dir, check=True, capture_output=True, text=True)
+    subprocess.run(
+        ["git", "checkout", refname], cwd=repo_dir, check=True, capture_output=True, text=True, env=git_env()
+    )
 
 
 def commit_with_date(repo_dir: Path, path: str, content: str, message: str, when: datetime) -> None:
@@ -270,7 +272,7 @@ def commit_with_date(repo_dir: Path, path: str, content: str, message: str, when
     full_path.parent.mkdir(parents=True, exist_ok=True)
     full_path.write_text(content)
 
-    env = os.environ | {"GIT_AUTHOR_DATE": when.isoformat(), "GIT_COMMITTER_DATE": when.isoformat()}
+    env = git_env({"GIT_AUTHOR_DATE": when.isoformat(), "GIT_COMMITTER_DATE": when.isoformat()})
     subprocess.run(["git", "add", path], cwd=repo_dir, check=True, capture_output=True, text=True, env=env)
     subprocess.run(
         ["git", "commit", "-m", message], cwd=repo_dir, check=True, capture_output=True, text=True, env=env
