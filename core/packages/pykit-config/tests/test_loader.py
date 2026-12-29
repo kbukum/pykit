@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import os
 import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from pykit_config import BaseSettings, load_config
 
@@ -258,3 +261,42 @@ class TestValidationHooks:
         _clean_app_env(monkeypatch)
         s = load_config(BaseSettings, path=tmp_path / "missing.toml")
         assert s.service_name == "pykit-service"
+
+
+@dataclass
+class _Db:
+    port: int = 5432
+
+
+@dataclass
+class _Typed:
+    debug: bool = True
+    workers: int = 1
+    db: _Db = field(default_factory=_Db)
+
+
+class TestTypedDataclassConfig:
+    def test_env_strings_are_validated_into_field_types(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _clean_app_env(monkeypatch)
+        monkeypatch.setenv("APP_DEBUG", "false")
+        monkeypatch.setenv("APP_WORKERS", "4")
+        monkeypatch.setenv("APP_DB__PORT", "6543")
+
+        config = load_config(_Typed, path=tmp_path / "missing.toml")
+
+        assert config == _Typed(debug=False, workers=4, db=_Db(port=6543))
+
+    def test_invalid_values_and_unknown_keys_are_rejected(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _clean_app_env(monkeypatch)
+        monkeypatch.setenv("APP_WORKERS", "many")
+        with pytest.raises(ValidationError):
+            load_config(_Typed, path=tmp_path / "missing.toml")
+
+        monkeypatch.setenv("APP_WORKERS", "1")
+        monkeypatch.setenv("APP_WORKRES", "2")
+        with pytest.raises(TypeError, match="workres"):
+            load_config(_Typed, path=tmp_path / "missing.toml")

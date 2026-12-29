@@ -376,6 +376,20 @@ class TestErrors:
         assert is_connection_error(OperationalError("", {}, Exception())) is True
         assert is_connection_error(ValueError()) is False
 
+    def test_failed_statements_are_not_connection_errors(self):
+        err = OperationalError("SELECT * FROM missing", {}, Exception("no such table: missing"))
+        assert is_connection_error(err) is False
+        assert is_connection_error(OperationalError("SELECT 1", {}, Exception(), connection_invalidated=True))
+
+    def test_translated_errors_do_not_expose_sql(self):
+        source = IntegrityError(
+            "INSERT INTO users (email) VALUES (?)", ("a@example.com",), Exception("UNIQUE constraint failed")
+        )
+        err = translate_error(source, "user")
+        assert "a@example.com" not in err.message
+        assert "INSERT" not in err.message
+        assert err.__cause__ is source
+
     def test_is_not_found_error(self):
         assert is_not_found_error(NoResultFound()) is True
         assert is_not_found_error(ValueError()) is False
@@ -401,9 +415,11 @@ class TestErrors:
         assert "duplicate" in str(err)
 
     def test_translate_unknown_error(self):
-        err = translate_error(RuntimeError("boom"))
+        source = RuntimeError("boom")
+        err = translate_error(source)
         assert isinstance(err, AppError)
-        assert "boom" in str(err)
+        assert "boom" not in err.message
+        assert err.__cause__ is source
 
 
 # ---------------------------------------------------------------------------

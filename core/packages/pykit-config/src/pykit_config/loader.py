@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel as _PydanticBaseModel
+from pydantic import TypeAdapter
 
 
 def _has_custom_method(obj: object, name: str) -> bool:
@@ -17,6 +19,21 @@ def _has_custom_method(obj: object, name: str) -> bool:
         if name in cls.__dict__:
             return True
     return False
+
+
+def _construct[T](config_cls: type[T], data: dict[str, Any]) -> T:
+    """Build *config_cls*, validating dataclass fields against their annotations.
+
+    Pydantic models validate themselves; TOML and env values for dataclasses are
+    coerced by pydantic, so env strings such as ``"false"`` become ``False``.
+    """
+    if not dataclasses.is_dataclass(config_cls):
+        return config_cls(**data)
+    unknown = sorted(set(data) - {f.name for f in dataclasses.fields(config_cls) if f.init})
+    if unknown:
+        msg = f"unknown configuration keys for {config_cls.__name__}: {', '.join(unknown)}"
+        raise TypeError(msg)
+    return cast("T", TypeAdapter(config_cls).validate_python(data))
 
 
 def load_config[T](config_cls: type[T], path: str | Path = "config.toml", profile: str | None = None) -> T:
@@ -65,7 +82,7 @@ def load_config[T](config_cls: type[T], path: str | Path = "config.toml", profil
     # 2. Override with env vars (APP_ prefix)
     prefix = os.environ.get("APP_CONFIG_PREFIX", "APP_")
     for key, value in os.environ.items():
-        if key.startswith(prefix):
+        if key.startswith(prefix) and key != "APP_CONFIG_PREFIX":
             # Convert APP_SERVICE__NAME to nested dict {"service": {"name": value}}
             parts = key[len(prefix) :].lower().split("__")
             d = data
@@ -74,7 +91,7 @@ def load_config[T](config_cls: type[T], path: str | Path = "config.toml", profil
             d[parts[-1]] = value
 
     # 3. Construct config
-    config = config_cls(**data) if data else config_cls()
+    config = _construct(config_cls, data)
 
     # 4. Call apply_defaults if available
     if _has_custom_method(config, "apply_defaults"):

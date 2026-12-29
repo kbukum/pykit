@@ -9,17 +9,17 @@ See [Install](../../../README.md#install).
 ## Quick Start
 
 ```python
-from dataclasses import dataclass
-from pykit_config import load_config, BaseSettings
+from dataclasses import dataclass, field
 
 # Option 1: load_config() with any dataclass — TOML + env vars
 @dataclass
 class MyConfig:
-    service: dict = None
+    service: dict[str, str] = field(default_factory=dict)
     debug: bool = False
 
 # Reads config.toml, then overrides with APP_* env vars
 # APP_SERVICE__NAME=my-app  →  {"service": {"name": "my-app"}}
+# APP_DEBUG=false           →  False; invalid values raise pydantic ValidationError
 cfg = load_config(MyConfig, path="config.toml")
 
 # Option 2: BaseSettings with Pydantic validation
