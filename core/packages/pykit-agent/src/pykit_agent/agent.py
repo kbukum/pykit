@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field
 from typing import Any, Protocol, cast, runtime_checkable
 
@@ -36,7 +36,6 @@ from pykit_agent.types import (
     WallClockExceededError,
 )
 from pykit_ai import (
-    Budget,
     Error,
     FinishReason,
     MessageStart,
@@ -64,6 +63,7 @@ from pykit_llm.types import (
     CompletionResponse,
     Message,
     SystemMessage,
+    ToolResultMessage,
     tool_result_msg,
 )
 from pykit_resilience import Policy
@@ -95,7 +95,6 @@ class AgentConfig:
     max_tokens: int = 100_000
     wall_clock_seconds: float = 60.0
     max_tool_calls: int = 50
-    budget: Budget = field(default_factory=lambda: Budget(max_tokens=100_000, max_calls=50, wall_clock=60.0))
     tool_concurrency: int = 4
     tool_timeout_seconds: float = 30.0
     context_strategy: ContextStrategy | None = None
@@ -195,6 +194,7 @@ class Agent:
         total_usage = Usage()
         tool_calls = 0
         started = time.monotonic()
+        turn = 0
         holder.value = AgentResult(msgs, _last_assistant(msgs), total_usage, 0, StopReason.ERROR)
 
         try:
@@ -262,9 +262,13 @@ class Agent:
                             msgs.append(tool_result_msg(block.id, content, block.is_error))
                     else:
                         batch = cfg.tools.call_batch(
-                            calls, Context(), BatchOptions(cfg.tool_concurrency, fail_fast=False)
+                            calls,
+                            Context(),
+                            BatchOptions(
+                                cfg.tool_concurrency, fail_fast=False, timeout=cfg.tool_timeout_seconds
+                            ),
                         )
-                        results = await asyncio.wait_for(batch, timeout=cfg.tool_timeout_seconds)
+                        results = await _within_wall_clock(batch, started, cfg.wall_clock_seconds)
                         for tool_id, (name, _input_data), mcp_ref, result in zip(
                             ids, calls, mcp_refs, results, strict=True
                         ):
@@ -291,13 +295,13 @@ class Agent:
             yield event
             raise
         except WallClockExceededError as exc:
-            yield await self._terminal_error(exc, msgs, total_usage, StopReason.WALL_CLOCK, holder)
+            yield await self._terminal_error(exc, msgs, total_usage, turn, StopReason.WALL_CLOCK, holder)
         except MaxTokensExceededError as exc:
-            yield await self._terminal_error(exc, msgs, total_usage, StopReason.MAX_TOKENS, holder)
+            yield await self._terminal_error(exc, msgs, total_usage, turn, StopReason.MAX_TOKENS, holder)
         except MaxToolCallsExceededError as exc:
-            yield await self._terminal_error(exc, msgs, total_usage, StopReason.MAX_TOOL_CALLS, holder)
+            yield await self._terminal_error(exc, msgs, total_usage, turn, StopReason.MAX_TOOL_CALLS, holder)
         except MaxTurnsExceededError as exc:
-            yield await self._terminal_error(exc, msgs, total_usage, StopReason.MAX_TURNS, holder)
+            yield await self._terminal_error(exc, msgs, total_usage, turn, StopReason.MAX_TURNS, holder)
         except Exception as exc:
             await self._on_error(exc)
             await self._on_stop(StopReason.ERROR.value)
@@ -305,26 +309,25 @@ class Agent:
 
     async def _invoke_provider(self, request: CompletionRequest, started: float) -> CompletionResponse:
         cfg = self._config
-        timeout = cfg.wall_clock_seconds - (time.monotonic() - started)
 
         async def _call() -> CompletionResponse:
-            return await asyncio.wait_for(cfg.provider.complete(request), timeout=timeout)
+            return await cfg.provider.complete(request)
 
-        if cfg.policy is None:
-            return await _call()
-        return await cfg.policy.execute(_call)
+        pending = _call() if cfg.policy is None else cfg.policy.execute(_call)
+        return await _within_wall_clock(pending, started, cfg.wall_clock_seconds)
 
     async def _terminal_error(
         self,
         exc: Exception,
         msgs: list[Message],
         usage: Usage,
+        turn: int,
         reason: StopReason,
         holder: _ResultHolder,
     ) -> Error:
+        _answer_open_tool_calls(msgs, str(exc))
         await self._on_error(exc)
-        final_msg = _last_assistant(msgs)
-        holder.value = AgentResult(msgs, final_msg, usage, len(msgs), reason)
+        holder.value = AgentResult(msgs, _last_assistant(msgs), usage, turn, reason)
         event = Error(error=str(exc), code=exc.__class__.__name__)
         await self._on_stop(reason.value)
         return event
@@ -395,6 +398,34 @@ class Agent:
 def _check_wall_clock(started: float, budget_seconds: float) -> None:
     if time.monotonic() - started >= budget_seconds:
         raise WallClockExceededError("wall-clock budget exceeded")
+
+
+async def _within_wall_clock[T](awaitable: Awaitable[T], started: float, budget_seconds: float) -> T:
+    """Await within the remaining wall-clock budget."""
+    deadline = asyncio.timeout(budget_seconds - (time.monotonic() - started))
+    try:
+        async with deadline:
+            return await awaitable
+    except TimeoutError as exc:
+        if deadline.expired():
+            raise WallClockExceededError("wall-clock budget exceeded") from exc
+        raise
+
+
+def _answer_open_tool_calls(messages: list[Message], reason: str) -> None:
+    """Give every unanswered tool call of the trailing assistant turn an error result."""
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if isinstance(message, ToolResultMessage):
+            continue
+        if isinstance(message, AssistantMessage):
+            answered = {m.tool_use_id for m in messages[index + 1 :] if isinstance(m, ToolResultMessage)}
+            messages.extend(
+                tool_result_msg(tc.id, f"not executed: {reason}", True)
+                for tc in message.tool_calls
+                if tc.id not in answered
+            )
+        return
 
 
 def _last_assistant(messages: list[Message]) -> AssistantMessage:

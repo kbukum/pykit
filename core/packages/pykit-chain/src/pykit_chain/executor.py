@@ -110,6 +110,10 @@ class ChainExecutor:
 
             try:
                 output = await op.execute(current_input, _step_progress)
+            except asyncio.CancelledError:
+                if self._config.cleanup_on_failure:
+                    await self._cleanup(results)
+                raise
             except Exception as exc:
                 duration = time.monotonic() - step_start
                 logger.error("chain step failed", extra={"step": step_id, "error": str(exc)})
@@ -162,16 +166,7 @@ class ChainExecutor:
 
         if not all_completed and self._config.cleanup_on_failure:
             logger.warning("chain failed, cleaning up completed steps")
-            for result in reversed(results):
-                if result.status != StepStatus.COMPLETED:
-                    continue
-                for op in self._operations:
-                    if op.id == result.step_id:
-                        try:
-                            await op.cleanup(result.output)
-                        except Exception:
-                            logger.exception("cleanup failed for step %s", result.step_id)
-                        break
+            await self._cleanup(results)
 
         total_duration = time.monotonic() - chain_start
         final_output = results[-1].output if all_completed and results else None
@@ -182,3 +177,16 @@ class ChainExecutor:
             final_output=final_output,
             success=all_completed,
         )
+
+    async def _cleanup(self, results: list[StepResult]) -> None:
+        """Run cleanup for completed steps in reverse order."""
+        for result in reversed(results):
+            if result.status != StepStatus.COMPLETED:
+                continue
+            for op in self._operations:
+                if op.id == result.step_id:
+                    try:
+                        await op.cleanup(result.output)
+                    except Exception:
+                        logger.exception("cleanup failed for step %s", result.step_id)
+                    break

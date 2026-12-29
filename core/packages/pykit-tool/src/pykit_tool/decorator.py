@@ -86,14 +86,15 @@ def tool(
         # Check if the function accepts a ctx parameter.
         has_ctx = any(p in sig.parameters for p in ("ctx", "context"))
 
-        # Wrap sync functions as async.
-        if asyncio.iscoroutinefunction(fn):
+        # Sync functions run in a worker thread so they cannot block the event loop.
+        if inspect.iscoroutinefunction(fn):
             handler = fn
         else:
 
             @functools.wraps(fn)
             async def handler(*args: Any, **kwargs: Any) -> Any:
-                return fn(*args, **kwargs)
+                result = await asyncio.to_thread(fn, *args, **kwargs)
+                return await result if inspect.isawaitable(result) else result
 
         # Build the handler that accepts (ctx, input_data).
         @functools.wraps(fn)

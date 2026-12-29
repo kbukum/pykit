@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Protocol, runtime_checkable
 
+from pykit_agent.types import window_messages
 from pykit_llm.types import Message
 
 
@@ -64,7 +65,8 @@ class SlidingWindowMemory:
     On :meth:`load`, the returned list is truncated to the most recent
     *max_messages* entries.  On :meth:`save` / :meth:`append`, the store
     is trimmed after the write so that subsequent loads stay within the
-    window.
+    window.  A window never starts with a tool result whose call was cut off.
+    Writes through one instance are serialised, so concurrent appends are kept.
     """
 
     def __init__(self, store: Memory, max_messages: int) -> None:
@@ -72,21 +74,23 @@ class SlidingWindowMemory:
             raise ValueError("max_messages must be >= 1")
         self._store = store
         self._max = max_messages
+        self._lock = asyncio.Lock()
 
     async def load(self, session_id: str) -> list[Message]:
         msgs = await self._store.load(session_id)
-        return msgs[-self._max :] if len(msgs) > self._max else msgs
+        return window_messages(msgs, self._max)
 
     async def save(self, session_id: str, messages: list[Message]) -> None:
-        trimmed = messages[-self._max :] if len(messages) > self._max else messages
-        await self._store.save(session_id, trimmed)
+        async with self._lock:
+            await self._store.save(session_id, window_messages(messages, self._max))
 
     async def append(self, session_id: str, messages: list[Message]) -> None:
-        await self._store.append(session_id, messages)
-        # Trim after append
-        all_msgs = await self._store.load(session_id)
-        if len(all_msgs) > self._max:
-            await self._store.save(session_id, all_msgs[-self._max :])
+        async with self._lock:
+            await self._store.append(session_id, messages)
+            all_msgs = await self._store.load(session_id)
+            if len(all_msgs) > self._max:
+                await self._store.save(session_id, window_messages(all_msgs, self._max))
 
     async def clear(self, session_id: str) -> None:
-        await self._store.clear(session_id)
+        async with self._lock:
+            await self._store.clear(session_id)
