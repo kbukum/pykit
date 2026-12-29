@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import signal
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,18 +12,21 @@ import pytest
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 
 from pykit_component import Health, HealthStatus
-from pykit_server import BaseServer
+from pykit_server import BaseServer as _BaseServer
+
+# Transport choice is covered in test_server_transport; lifecycle tests use plaintext.
+BaseServer = functools.partial(_BaseServer, insecure=True)
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
 
-class _CustomServer(BaseServer):
+class _CustomServer(_BaseServer):
     """Subclass that records register_services calls."""
 
     def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+        super().__init__(insecure=True, **kwargs)
         self.services_registered = False
         self.registered_server: grpc.aio.Server | None = None
 
@@ -39,7 +43,7 @@ class _CustomServer(BaseServer):
 class TestInit:
     def test_defaults(self) -> None:
         s = BaseServer()
-        assert s.host == "0.0.0.0"
+        assert s.host == "127.0.0.1"
         assert s.port == 50051
         assert s.max_workers == 10
         assert s.graceful_shutdown_timeout == 30.0

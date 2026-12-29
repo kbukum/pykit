@@ -18,7 +18,7 @@ class OrderServer(BaseServer):
 
 server = OrderServer(
     port=50051,
-    reflection_enabled=True,  # enable only in development
+    credentials=OrderServer.credentials_from_files("server.pem", "server.key"),
     interceptors=[
         LoggingInterceptor(),
         TenantInterceptor(),
@@ -26,9 +26,10 @@ server = OrderServer(
     ],
 )
 
-await server.start()
 await server.run()
 ```
+
+The server binds `127.0.0.1` unless `host` says otherwise. It requires TLS `credentials`; for local development pass `insecure=True` instead (and `reflection_enabled=True` if you want `grpcurl`).
 
 ## HTTP middleware
 
@@ -53,7 +54,7 @@ Recommended order is tracing -> logging -> auth -> validation -> handler -> metr
 
 ## What it includes
 
-- **`BaseServer`** for async gRPC startup, shutdown, TLS port binding, health checks, and optional reflection.
+- **`BaseServer`** for async gRPC startup, shutdown, TLS, health checks, and optional reflection.
 - **`HealthRegistry`** for registering liveness and readiness checks.
 - **`LoggingInterceptor`**, **`ErrorHandlingInterceptor`**, and **`MetricsInterceptor`** for gRPC transport concerns.
 - **`TenantInterceptor`**, **`TenantMiddleware`**, and tenant helpers such as `get_tenant()` and `require_tenant()`.

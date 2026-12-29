@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI and `make check` audit every locked dependency (all extras) for vulnerabilities and licenses, scan the full history for secrets, and lint workflows.
 - Git hooks and tests drop git's repository variables (`GIT_DIR`, `GIT_INDEX_FILE`, ...), and `pykit-git`'s CLI backend and test utilities no longer inherit them, so they cannot act on another repository. Git config injected through `GIT_CONFIG_*` no longer applies to the CLI backend.
 - `pykit-git` no longer lets revisions, ref names, remotes, refspecs, config keys or clone URLs be read as git options; values starting with `-` raise `AppError` (invalid input).
+- `pykit-server`'s `BaseServer` binds loopback by default and serves TLS from its constructor credentials; plaintext needs `insecure=True`.
 
 ### Fixed
 
@@ -61,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-server**: `BaseServer` requires `credentials=` or `insecure=True` and defaults to `host="127.0.0.1"`; `add_secure_port` is removed (ports added after start never served). Pass `credentials` to the constructor and set `host="0.0.0.0"` to expose it.
 - **pykit-git**: the `extra_args` fields and the `ExtraArgs` alias are removed; they passed unchecked options to git (the pygit2 backend ignored them). Use the CLI backend's `exec()` for raw commands.
 - **pykit-git**: operands starting with `-`, empty or containing NUL are rejected. CLI `rev_parse` now verifies exactly one object, and CLI `checkout` without `create` only takes revisions (use `checkout_files` for paths).
 - **pykit-mcp requires `mcp>=2.2.0`** to pick up MCP security fixes. `create_server` returns an mcp 2.x `Server` that reports the configured version; tool failures and sensitivity/approval denials still come back as `is_error` tool results.

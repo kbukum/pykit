@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from unittest.mock import AsyncMock, patch
 
 import grpc
@@ -9,7 +10,10 @@ import pytest
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 
 from pykit_component import Component, Health, HealthStatus
-from pykit_server import BaseServer
+from pykit_server import BaseServer as _BaseServer
+
+# Transport choice is covered in test_server_transport; lifecycle tests use plaintext.
+BaseServer = functools.partial(_BaseServer, insecure=True)
 
 
 @pytest.mark.asyncio
