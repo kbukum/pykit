@@ -7,7 +7,7 @@ modules = ["errors", "config", "logging", "validation", "encryption", "util", "v
 
 [domains.patterns]
 description = "Component lifecycle, provider shapes, DI, hooks"
-modules = ["component", "hook", "provider", "di"]
+modules = ["component", "hook", "provider"]
 depends_on = ["core"]
 
 [domains.crosscutting]
@@ -46,6 +46,6 @@ modules = ["media", "transcription"]
 depends_on = ["core", "patterns", "crosscutting"]
 
 [domains.infra]
-description = "Workload management, CLI, benchmarking, dataset, test utilities, integration"
-modules = ["workload", "bench", "dataset", "testutil", "integration"]
+description = "Workload management, CLI, benchmarking, dataset, test utilities"
+modules = ["workload", "bench", "dataset", "testutil"]
 depends_on = ["core", "patterns"]

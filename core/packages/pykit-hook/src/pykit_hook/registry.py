@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 from pykit_hook.types import (
     Action,
@@ -19,12 +20,20 @@ from pykit_hook.types import (
 HandlerResult = Result | Awaitable[Result]
 
 
+def _with_errors(result: Result, errors: list[Exception]) -> Result:
+    """Carry every handler failure on *result*; several are grouped."""
+    if not errors:
+        return result
+    error = errors[0] if len(errors) == 1 else ExceptionGroup("hook handlers failed", errors)
+    return replace(result, error=error, reason=result.reason or str(error))
+
+
 class Registry:
     """Central registry for hook event handlers.
 
     Handlers are executed sequentially in registration order.
-    The first ``ABORT`` short-circuits; ``MODIFY`` results chain so each
-    handler sees the previous handler's modifications.
+    The first ``ABORT`` short-circuits; a failing handler does not stop the others,
+    and every failure is reported on the returned result.
     """
 
     def __init__(self) -> None:
@@ -67,17 +76,20 @@ class Registry:
             Aggregated hook result.
         """
         last_result = Result()
+        errors: list[Exception] = []
         for handler in self._iter_handlers(event.type, reverse=reverse):
             try:
                 result: Result = self._invoke_handler(handler, event, context)  # type: ignore[assignment]
             except Exception as exc:
                 result = continue_with_error(exc)
 
+            if result.error is not None:
+                errors.append(result.error)
             if result.action == Action.ABORT:
-                return result
-            if result.action != Action.CONTINUE or result.error is not None:
+                return _with_errors(result, errors)
+            if result.action != Action.CONTINUE:
                 last_result = result
-        return last_result
+        return _with_errors(last_result, errors)
 
     async def emit_async(
         self,
@@ -97,6 +109,7 @@ class Registry:
             Aggregated hook result.
         """
         last_result = Result()
+        errors: list[Exception] = []
         for handler in self._iter_handlers(event.type, reverse=reverse):
             try:
                 outcome = self._invoke_handler(handler, event, context)
@@ -107,11 +120,13 @@ class Registry:
             except Exception as exc:
                 result = continue_with_error(exc)
 
+            if result.error is not None:
+                errors.append(result.error)
             if result.action == Action.ABORT:
-                return result
-            if result.action != Action.CONTINUE or result.error is not None:
+                return _with_errors(result, errors)
+            if result.action != Action.CONTINUE:
                 last_result = result
-        return last_result
+        return _with_errors(last_result, errors)
 
     def has_handlers(self, event_type: EventType) -> bool:
         """Check if any handlers are registered for an event type."""

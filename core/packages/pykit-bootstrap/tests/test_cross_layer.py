@@ -16,7 +16,6 @@ from pykit_auth import JWTAlgorithm, JWTConfig, JWTService
 from pykit_authz import AuthorizationEngine, AuthorizationRequest, Resource, RoleBinding, Subject
 from pykit_bootstrap import App, DefaultAppConfig, Environment, LoggingConfig, ServiceConfig
 from pykit_component import Health, HealthStatus, Registry
-from pykit_di import Container, RegistrationMode
 from pykit_errors import AppError, ErrorCode, InvalidInputError, ProblemDetail
 from pykit_logging import get_logger, setup_logging
 from pykit_pipeline import Pipeline, collect, concat, drain, reduce
@@ -219,46 +218,11 @@ class TestProviderPipeline:
         assert collected == [1, 2, 3]
 
 
-# ─── 4. DI → Component → Bootstrap ──────────────────────────────────────────
+# ─── 4. Component → Bootstrap ───────────────────────────────────────────────
 
 
-class TestDIComponentBootstrap:
-    """Container resolves dependencies, bootstrap orchestrates lifecycle."""
-
-    def test_di_registers_and_resolves_components(self) -> None:
-        container = Container()
-        db = TrackingComponent("postgres")
-        cache = TrackingComponent("cache")
-
-        container.register_instance("db", db)
-        container.register_instance("cache", cache)
-
-        resolved_db = container.resolve("db")
-        assert resolved_db.name == "postgres"
-
-        resolved_cache = container.resolve("cache")
-        assert resolved_cache.name == "cache"
-
-    def test_di_registration_modes(self) -> None:
-        container = Container()
-        call_count = {"eager": 0, "lazy": 0}
-
-        def eager_factory():
-            call_count["eager"] += 1
-            return TrackingComponent("eager")
-
-        def lazy_factory():
-            call_count["lazy"] += 1
-            return TrackingComponent("lazy")
-
-        container.register("eager-svc", eager_factory, RegistrationMode.EAGER)
-        assert call_count["eager"] == 1
-
-        container.register_lazy("lazy-svc", lazy_factory)
-        assert call_count["lazy"] == 0
-
-        container.resolve("lazy-svc")
-        assert call_count["lazy"] == 1
+class TestComponentBootstrap:
+    """Bootstrap orchestrates component lifecycle."""
 
     async def test_registry_lifecycle_ordering(self) -> None:
         tracker = SharedOrderTracker()
@@ -572,31 +536,11 @@ class TestErrorsHTTPResponse:
             assert not code.is_retryable, f"{code} should not be retryable"
 
 
-# ─── 8. Full Stack: DI → Provider → Pipeline ────────────────────────────────
+# ─── 8. Full Stack: Provider → Pipeline ─────────────────────────────────────
 
 
 class TestFullStack:
     """End-to-end integration across multiple layers."""
-
-    async def test_di_provider_pipeline(self) -> None:
-        container = Container()
-
-        provider = RequestResponseFunc("multiplier", self._async_multiply)
-        container.register_instance("multiplier", provider)
-
-        resolved = container.resolve("multiplier")
-        assert resolved is provider
-
-        p = Pipeline.from_list([1, 2, 3, 4, 5])
-        processed = p.map(lambda x: x * 3)
-        filtered = processed.filter(lambda x: x > 6)
-
-        results = await collect(filtered)
-        assert results == [9, 12, 15]
-
-    @staticmethod
-    async def _async_multiply(x: int) -> int:
-        return x * 2
 
     async def test_validation_errors_pipeline(self) -> None:
         """Validation failures propagate correctly through pipeline operations."""

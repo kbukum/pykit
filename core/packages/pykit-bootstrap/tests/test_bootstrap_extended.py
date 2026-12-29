@@ -93,7 +93,7 @@ class TestStartupFailures:
         with pytest.raises(RuntimeError, match="cache boom"):
             await app.run_task(AsyncMock())
 
-        assert order == ["configure", "db:start", "cache:start", "db:stop", "on_stop"]
+        assert order == ["configure", "db:start", "cache:start", "cache:stop", "db:stop", "on_stop"]
 
     async def test_ready_check_failure_runs_stop_hooks_before_components_stop(self) -> None:
         order: list[str] = []

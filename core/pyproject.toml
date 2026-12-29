@@ -14,7 +14,6 @@ dev = [
     "pykit-chain",
     "pykit-errors",
     "pykit-config",
-    "pykit-integration",
     "pykit-logging",
     "pykit-provider",
     "pykit-pipeline",
@@ -31,7 +30,6 @@ dev = [
     "pykit-component",
     "pykit-resilience",
     "pykit-schema",
-    "pykit-di",
     "pykit-bootstrap",
     "pykit-messaging",
     "pykit-httpclient",
@@ -112,7 +110,6 @@ constraint-dependencies = [
 "pykit-auth" = { workspace = true }
 "pykit-chain" = { workspace = true }
 "pykit-authz" = { workspace = true }
-"pykit-integration" = { workspace = true }
 "pykit-bench" = { workspace = true }
 "pykit-bootstrap" = { workspace = true }
 "pykit-component" = { workspace = true }
@@ -120,7 +117,6 @@ constraint-dependencies = [
 "pykit-dag" = { workspace = true }
 "pykit-database" = { workspace = true }
 "pykit-dataset" = { workspace = true }
-"pykit-di" = { workspace = true }
 "pykit-discovery" = { workspace = true }
 "pykit-embedding" = { workspace = true }
 "pykit-encryption" = { workspace = true }
@@ -193,7 +189,6 @@ source_pkgs = [
     "pykit_version",
     "pykit_component",
     "pykit_resilience",
-    "pykit_di",
     "pykit_bootstrap",
     "pykit_database",
     "pykit_cache",
@@ -349,7 +344,6 @@ known-first-party = [
     "pykit_version",
     "pykit_media",
     "pykit_component",
-    "pykit_di",
     "pykit_bootstrap",
     "pykit_resilience",
     "pykit_security",
@@ -381,7 +375,6 @@ known-first-party = [
     "pykit_mcp",
     "pykit_chain",
     "pykit_schema",
-    "pykit_integration",
     "pykit_tool",
     "pykit_git",
     "pykit_embedding",
@@ -414,7 +407,6 @@ packages = [
     "pykit_version",
     "pykit_component",
     "pykit_resilience",
-    "pykit_di",
     "pykit_bootstrap",
     "pykit_database",
     "pykit_cache",
@@ -444,7 +436,6 @@ packages = [
     "pykit_mcp",
     "pykit_chain",
     "pykit_schema",
-    "pykit_integration",
     "pykit_tool",
     "pykit_skill",
     "pykit_git",
@@ -492,7 +483,6 @@ root_packages = [
     "pykit_component",
     "pykit_resilience",
     "pykit_schema",
-    "pykit_di",
     "pykit_bootstrap",
     "pykit_observability",
     "pykit_security",
@@ -527,7 +517,6 @@ root_packages = [
     "pykit_workload",
     "pykit_process",
     "pykit_testutil",
-    "pykit_integration",
     "pykit_tool",
     "pykit_skill",
     "pykit_llm_common",
@@ -540,7 +529,7 @@ root_packages = [
 name = "Layer architecture"
 type = "layers"
 layers = [
-    "pykit_agent | pykit_workload | pykit_process | pykit_git | pykit_testutil | pykit_integration",
+    "pykit_agent | pykit_workload | pykit_process | pykit_git | pykit_testutil",
     "pykit_skill",
     "pykit_inference | pykit_bench | pykit_dataset | pykit_transcription",
     "pykit_llm_common | pykit_llm_openai | pykit_llm_anthropic | pykit_llm_gemini",
@@ -550,7 +539,7 @@ layers = [
     "pykit_discovery | pykit_database | pykit_cache | pykit_storage | pykit_messaging | pykit_httpclient",
     "pykit_auth | pykit_authz | pykit_security",
     "pykit_pipeline | pykit_dag | pykit_worker | pykit_sse | pykit_stateful",
-    "pykit_di | pykit_bootstrap | pykit_observability | pykit_chain",
+    "pykit_bootstrap | pykit_observability | pykit_chain",
     "pykit_hook | pykit_provider | pykit_component | pykit_resilience | pykit_schema",
     "pykit_validation | pykit_encryption | pykit_util | pykit_version | pykit_media",
     "pykit_errors | pykit_config | pykit_logging",

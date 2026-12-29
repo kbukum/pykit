@@ -46,7 +46,7 @@ class App:
         self._logger = logger or get_logger("pykit_bootstrap")
         self._hooks = HookRegistry()
         self._lifecycle = Lifecycle(self._hooks)
-        self._registry = Registry()
+        self._registry = Registry(stop_timeout=graceful_timeout)
         self._ready_check: Callable[[], Awaitable[None]] | None = None
 
     # -- properties ----------------------------------------------------------
@@ -189,8 +189,13 @@ class App:
                 loop.remove_signal_handler(sig)
 
     async def _shutdown(self, *, suppress_errors: bool) -> None:
+        """Run stop hooks, then stop components, collecting every failure.
+
+        Errors are raised, or logged when another failure is already propagating.
+        """
         sc = self._config.service_config
         self._logger.info("Shutting down", name=sc.name)
+        errors: list[Exception] = []
         try:
             await asyncio.wait_for(
                 self._lifecycle.run_stop_hooks(
@@ -199,14 +204,23 @@ class App:
                 ),
                 timeout=self._graceful_timeout,
             )
-        except TimeoutError:
+        except TimeoutError as exc:
             self._logger.error("Graceful shutdown timed out", timeout=self._graceful_timeout)
-        except Exception:
-            if not suppress_errors:
-                raise
+            errors.append(exc)
+        except ExceptionGroup as group:
+            errors.extend(group.exceptions)
+        except Exception as exc:
+            errors.append(exc)
         finally:
-            try:
-                await self._registry.stop_all()
-            except Exception:
-                if not suppress_errors:
-                    raise
+            results = await self._registry.stop_all_detailed()
+            errors.extend(result.error for result in results if result.error is not None)
+
+        if not errors:
+            return
+        if suppress_errors:
+            for error in errors:
+                self._logger.error("Shutdown failed", error=repr(error))
+            return
+        if len(errors) == 1:
+            raise errors[0]
+        raise ExceptionGroup("shutdown errors", errors)

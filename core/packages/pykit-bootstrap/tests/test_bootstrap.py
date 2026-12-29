@@ -244,6 +244,33 @@ class TestRunTask:
 
         assert order == ["db:start", "on_start", "on_stop", "db:stop"]
 
+    async def test_every_stop_hook_runs_and_errors_surface(self) -> None:
+        order: list[str] = []
+        app = App(_cfg("svc"))
+        app.with_component(_MockComponent("db", order=order, stop_error=ValueError("db")))
+        app.on_stop(_make_hook(order, "first"))
+
+        async def bad_stop() -> None:
+            raise RuntimeError("hook")
+
+        app.on_stop(bad_stop)
+
+        with pytest.raises(ExceptionGroup) as exc_info:
+            await app.run_task(AsyncMock())
+
+        assert order == ["db:start", "first", "db:stop"]
+        assert len(exc_info.value.exceptions) == 2
+
+    async def test_shutdown_errors_are_logged_when_the_task_failed(self) -> None:
+        logger = _LoggerStub([], [])
+        app = App(_cfg("svc"), logger=logger)
+        app.with_component(_MockComponent("db", stop_error=ValueError("db stop")))
+
+        with pytest.raises(RuntimeError, match="task"):
+            await app.run_task(AsyncMock(side_effect=RuntimeError("task")))
+
+        assert any("db stop" in str(kwargs.get("error")) for _, kwargs in logger.errors)
+
     async def test_logger_can_be_injected(self) -> None:
         logger = _LoggerStub([], [])
         app = App(_cfg("svc"), logger=logger)

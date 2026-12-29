@@ -30,7 +30,6 @@ _SUBPACKAGES: dict[str, str] = {
     "provider": "pykit_provider",
     "component": "pykit_component",
     "resilience": "pykit_resilience",
-    "di": "pykit_di",
     "bootstrap": "pykit_bootstrap",
     "observability": "pykit_observability",
     "security": "pykit_security",
