@@ -33,7 +33,7 @@ A skill pack directory uses `kit.skill.yaml` for metadata and `SKILL.md` for the
 - **`Loader`** reads a pack from an explicit filesystem path and returns a `SkillPack` with the manifest, body, and discovered script assets.
 - **`Provider`** and **`Registry`** are protocol seams for explicit skill registration.
 - **`InMemoryRegistry`** is the default in-process registry.
-- **`Verifier`**, **`WarnOnlyVerifier`**, and **`DenyVerifier`** define signature verification behavior.
+- **`Verifier`**, **`WarnOnlyVerifier`**, and **`DenyVerifier`** define signature verification behavior. `WarnOnlyVerifier` checks no signature: it reports every pack as `trusted=False, warning=True`.
 - **`effective_safety()`** and **`effective_envelope()`** combine manifest metadata with declared tool envelopes and operator constraints.
 
 ## Architecture

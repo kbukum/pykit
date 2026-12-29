@@ -9,7 +9,11 @@ from typing import Protocol, runtime_checkable
 
 @dataclass(frozen=True, slots=True)
 class VerificationResult:
-    """Signature verification result."""
+    """Signature verification result.
+
+    ``trusted`` means authenticity was verified. ``warning`` with ``trusted=False``
+    means unverified, but the policy does not deny it.
+    """
 
     trusted: bool
     reason: str

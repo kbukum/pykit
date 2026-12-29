@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from pykit_skill import Loader, Safety, effective_envelope, effective_safety
 from pykit_skill.manifest import Manifest
+from pykit_skill.verifier import WarnOnlyVerifier
 
 
 class Env:
@@ -48,6 +49,14 @@ def test_camel_case_manifest_fields_rejected() -> None:
                 "humanApproval": [],
             }
         )
+
+
+@pytest.mark.parametrize("signature", [None, "", "not-a-real-signature"])
+def test_warn_only_verifier_never_trusts(tmp_path: Path, signature: str | None) -> None:
+    result = WarnOnlyVerifier().verify(tmp_path, signature)
+
+    assert result.trusted is False
+    assert result.warning is True
 
 
 def test_effective_safety_and_envelope() -> None:
