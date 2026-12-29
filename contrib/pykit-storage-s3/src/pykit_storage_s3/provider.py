@@ -11,6 +11,7 @@ from pykit_errors import AppError, InvalidInputError, NotFoundError
 from pykit_errors.codes import ErrorCode
 from pykit_storage.base import FileInfo
 from pykit_storage.config import StorageConfig
+from pykit_storage.limits import LimitedReader, check_size
 
 if TYPE_CHECKING:
     from pykit_storage.registry import StorageRegistry
@@ -39,15 +40,19 @@ class S3Storage:
         self._bucket = config.bucket
         self._endpoint_url = config.endpoint_url
         self._signed_url_max_seconds = config.signed_url_max_seconds
+        self._max_file_size = config.max_file_size
 
     async def upload(self, path: str, data: bytes | BinaryIO) -> None:
-        """Upload bytes or a binary stream to S3."""
+        """Upload bytes or a binary stream to S3, up to ``max_file_size``."""
         key = validate_key(path)
+        if isinstance(data, bytes):
+            check_size(len(data), self._max_file_size)
         async with self._client() as client:
             if isinstance(data, bytes):
                 await client.put_object(Bucket=self._bucket, Key=key, Body=data)
             else:
-                await client.upload_fileobj(data, self._bucket, key)
+                # An oversized stream fails mid-read and aioboto3 aborts the multipart upload.
+                await client.upload_fileobj(LimitedReader(data, self._max_file_size), self._bucket, key)
 
     async def download(self, path: str) -> bytes:
         """Download an object from S3."""

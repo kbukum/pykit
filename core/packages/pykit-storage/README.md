@@ -20,7 +20,7 @@ data = await storage.download("images/photo.jpg")
 files = await storage.list("images")
 ```
 
-Local paths are normalized relative paths. Absolute paths, traversal (`..`), empty paths, and NUL bytes are rejected before filesystem access.
+Local paths are normalized relative paths. Absolute paths, traversal (`..`), empty paths, and NUL bytes are rejected before filesystem access. Both backends reject uploads larger than `StorageConfig.max_file_size` (default 100 MB).
 
 ## Registering the S3 adapter
 

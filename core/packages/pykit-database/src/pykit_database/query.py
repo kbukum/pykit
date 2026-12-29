@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Select, asc, desc
+from sqlalchemy import Select, asc, desc, inspect
+from sqlalchemy.ext.hybrid import hybrid_property
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,8 @@ class QueryConfig:
     Attributes:
         default_page_size: Default number of results per page.
         max_page_size: Maximum allowed page size.
-        allowed_sort_fields: Set of column names allowed for sorting.
+        allowed_sort_fields: Column names allowed for sorting. Empty allows only
+            ``default_sort_field``.
         allowed_filter_fields: Set of column names allowed for filtering.
         default_sort_field: Default sort column if none specified.
         default_sort_order: Default sort direction ("asc" or "desc").
@@ -125,7 +127,7 @@ def parse_query_params(
         or query_dict.get("order_by")
         or cfg.default_sort_field
     )
-    if cfg.allowed_sort_fields and sort_by not in cfg.allowed_sort_fields:
+    if sort_by not in cfg.allowed_sort_fields:
         sort_by = cfg.default_sort_field
 
     sort_order = (
@@ -163,6 +165,9 @@ def apply_to_query(
 ) -> Select[Any]:
     """Apply QueryParams (sorting, filtering, pagination) to a SQLAlchemy Select.
 
+    Only mapped columns and hybrid properties are sorted or filtered; other
+    names are ignored.
+
     Args:
         stmt: The base SQLAlchemy select statement.
         params: Parsed query parameters.
@@ -171,11 +176,15 @@ def apply_to_query(
     Returns:
         Modified select statement with sorting, filtering, and pagination applied.
     """
+    mapper = inspect(model_class)
+    queryable = set(mapper.column_attrs.keys()) | {
+        name for name, attr in mapper.all_orm_descriptors.items() if isinstance(attr, hybrid_property)
+    }
     for col_name, value in params.filters.items():
-        if hasattr(model_class, col_name):
+        if col_name in queryable:
             stmt = stmt.where(getattr(model_class, col_name) == value)
 
-    if hasattr(model_class, params.sort_by):
+    if params.sort_by in queryable:
         col = getattr(model_class, params.sort_by)
         stmt = stmt.order_by(desc(col) if params.sort_order == "desc" else asc(col))
 

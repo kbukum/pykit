@@ -45,7 +45,11 @@ def register_local(registry: StorageRegistry) -> None:
     """Register local filesystem storage."""
     registry.register(
         "local",
-        lambda config: LocalStorage(base_path=config.base_path, public_url=config.public_url),
+        lambda config: LocalStorage(
+            base_path=config.base_path,
+            public_url=config.public_url,
+            max_file_size=config.max_file_size,
+        ),
     )
 
 

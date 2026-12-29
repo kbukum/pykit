@@ -38,7 +38,7 @@ await component.stop()
 
 ## What it includes
 
-- **`SSEEvent`** models the SSE wire format and provides `encode()`.
+- **`SSEEvent`** models the SSE wire format and provides `encode()`. It is immutable and rejects CR, LF and NUL in `event` and `id`.
 - **`SSEClient`** wraps per-client queueing, receiving, close handling, and dropped-event tracking.
 - **`SSEHub`** registers clients, broadcasts events, targets individual clients, and shuts down cleanly.
 - **`SSEComponent`** adds component lifecycle and health reporting around a hub.

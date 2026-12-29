@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tool calls validate input before sensitivity predicates, and type mismatches deny.
 - MCP servers and inference adapters no longer drop required human approval; MCP deciders receive the authenticated principal, empty allow-lists expose nothing, and unannotated remote tools are destructive.
 - Log masking covers nested values, sensitive assignments inside text and formatted tracebacks.
+- SSE event fields reject CR/LF injection, storage uploads enforce `max_file_size`, and an empty sort allow-list no longer allows any attribute.
 
 ### Fixed
 
@@ -68,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-sse**: `SSEEvent` is frozen and raises `InvalidInputError` for CR, LF or NUL in `event` or `id`.
+- **pykit-storage**: `StorageConfig.allowed_types` is removed (it was never enforced); uploads over `max_file_size` now fail and it must be positive.
+- **pykit-database**: with an empty `allowed_sort_fields`, only `default_sort_field` is used; `apply_to_query` ignores names that are not mapped columns or hybrid properties.
 - **pykit-logging**: `masking_processor` formats `exc_info` into `exception`, recurses into containers (sets become lists) and calls the `Masker` with an empty value to detect key-based redaction.
 - **pykit-tool**: `Registry.call` raises `ToolInputError` for input that does not match the tool's schema; sensitivity predicates deny values of the wrong type. `@tool` functions with one model or dataclass parameter now advertise that type's fields as their input schema.
 - **pykit-mcp**: `allowed_tools=[]` exposes no tools; `ToolAuthorizationRequest` requires `principal`; deciders receive the token identity or `anonymous` instead of `mcp`; calls requiring human approval are denied without `human_approval`; unannotated or unhinted remote tools convert to `destructive`.
