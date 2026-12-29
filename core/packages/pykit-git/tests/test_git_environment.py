@@ -24,6 +24,8 @@ def sentinel(tmp_path: Path) -> Path:
     """A repository standing in for the one a hook would expose."""
     repo = tmp_path / "sentinel"
     git(tmp_path, "init", "-q", "-b", "main", str(repo))
+    # Background maintenance would add lock files between snapshots.
+    git(repo, "config", "maintenance.auto", "false")
     git(repo, "-c", "user.name=s", "-c", "user.email=s@s", "commit", "-q", "--allow-empty", "-m", "sentinel")
     return repo
 
