@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rotated API keys stop working at the earlier of the grace deadline and expiry; rotation never extends an existing deadline.
 - Authorization deny rules fail closed on missing attributes, and malformed rules are rejected at construction.
 - `WarnOnlyVerifier` no longer reports skill packs as trusted.
+- Tool calls validate input before sensitivity predicates, and type mismatches deny.
+- MCP servers and inference adapters no longer drop required human approval; MCP deciders receive the authenticated principal, empty allow-lists expose nothing, and unannotated remote tools are destructive.
 
 ### Fixed
 
@@ -65,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
+- **pykit-tool**: `Registry.call` raises `ToolInputError` for input that does not match the tool's schema; sensitivity predicates deny values of the wrong type. `@tool` functions with one model or dataclass parameter now advertise that type's fields as their input schema.
+- **pykit-mcp**: `allowed_tools=[]` exposes no tools; `ToolAuthorizationRequest` requires `principal`; deciders receive the token identity or `anonymous` instead of `mcp`; calls requiring human approval are denied without `human_approval`; unannotated or unhinted remote tools convert to `destructive`.
+- **pykit-inference**: deciders that require human approval now deny predictions.
 - **pykit-authz**: deny rules apply when a request lacks an attribute they read, so callers must supply those attributes. The `context` attribute source (never populated) is removed; unknown effects, operators or operand counts and empty `actions`/`resources` raise `AppError`.
 - **pykit-skill**: `WarnOnlyVerifier` returns `trusted=False, warning=True` for signed and unsigned packs; check `warning` to keep warn-only behavior.
 - **pykit-auth**: `APIKeyRecord.is_usable` treats `grace_ends_at` as a hard deadline; a grace period no longer outlives `expires_at`.

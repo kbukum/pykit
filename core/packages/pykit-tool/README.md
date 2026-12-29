@@ -26,8 +26,9 @@ print(result.text())
 ## Key ideas
 
 - **`Definition.envelope`** is the executable authority source for scopes, network access, filesystem rules, subprocess rules, safety level, and sensitive-invocation handling.
+- **`Registry.call`** validates input against the schema (raising `ToolInputError`) before sensitivity predicates run. A predicate whose value has the wrong type denies the call.
 - **`Annotations`** carries non-executable metadata only. MCP safety hints are synthesized from the envelope at the wire boundary.
-- **`@tool()`** derives input schema from a typed function signature by calling `pykit-schema`.
+- **`@tool()`** derives input schema from a typed function signature by calling `pykit-schema`. A function with a single Pydantic model or dataclass parameter takes that type's fields as input.
 - **`Registry.call_batch(..., BatchOptions(concurrency, fail_fast))`** keeps batch policy in the caller.
 - Local logging, timeout, retry, metrics, and validation middleware is intentionally not built into this package. Compose `logging` or `structlog`, `asyncio.wait_for`, `pykit-resilience`, `pykit-schema`, `pykit-security`, and `pykit-observability` at orchestration boundaries.
 

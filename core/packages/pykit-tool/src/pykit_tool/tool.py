@@ -23,6 +23,10 @@ class ToolExecutionError(RuntimeError):
     """Typed wrapper for unexpected tool execution failures."""
 
 
+class ToolInputError(ToolExecutionError):
+    """Raised when a call's input does not match the tool's input schema."""
+
+
 @dataclass
 class Tool[In, Out]:
     """A typed, executable tool with auto-generated schemas.

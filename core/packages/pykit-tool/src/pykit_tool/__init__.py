@@ -36,7 +36,7 @@ from pykit_tool.sensitivity import (
     ToolCall,
     evaluate_envelope,
 )
-from pykit_tool.tool import Tool
+from pykit_tool.tool import Tool, ToolExecutionError, ToolInputError
 
 __all__ = [
     "Annotations",
@@ -68,6 +68,8 @@ __all__ = [
     "SubprocessRule",
     "Tool",
     "ToolCall",
+    "ToolExecutionError",
+    "ToolInputError",
     "chain",
     "error_result",
     "evaluate_envelope",

@@ -60,14 +60,13 @@ def mcp_tool_to_definition(tool: mcp_types.Tool, prefix: str = "") -> Definition
     if tool.input_schema:
         input_schema = dict(tool.input_schema)
 
-    safety = Safety.READ_ONLY
+    safety = Safety.DESTRUCTIVE
     open_world_hint: bool | None = None
     if tool.annotations is not None:
+        # Hints follow MCP defaults: not read-only and destructive unless declared otherwise.
         if tool.annotations.read_only_hint:
             safety = Safety.READ_ONLY
-        elif tool.annotations.destructive_hint:
-            safety = Safety.DESTRUCTIVE
-        else:
+        elif tool.annotations.destructive_hint is False:
             safety = Safety.MUTATING
         open_world_hint = tool.annotations.open_world_hint
         if tool.annotations.open_world_hint is not None:
