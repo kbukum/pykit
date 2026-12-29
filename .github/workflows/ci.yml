@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         with:
@@ -37,6 +38,7 @@ jobs:
               - 'core/uv.lock'
               - 'contrib/uv.lock'
               - 'Makefile'
+              - '.github/actions/**'
               - '.github/workflows/ci.yml'
       - name: Detect affected domains
         id: domains
@@ -51,9 +53,11 @@ jobs:
           if [ -z "$AFFECTED" ]; then
             AFFECTED="all"
           fi
-          echo "affected<<EOF" >> "$GITHUB_OUTPUT"
-          printf '%s\n' "$AFFECTED" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          {
+            echo "affected<<EOF"
+            printf '%s\n' "$AFFECTED"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
           echo "Affected domains: $AFFECTED"
 
   # ---------------------------------------------------------------------------
@@ -67,25 +71,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.13"
-          enable-cache: true
-          cache-dependency-glob: |
-            core/uv.lock
-            contrib/uv.lock
-      - name: Sync core
-        run: uv sync --all-packages --no-progress
-        working-directory: core
-      - name: Sync contrib
-        run: uv sync --all-packages --no-progress
-        working-directory: contrib
-      - name: Format check core
-        run: uv run ruff format --check .
-        working-directory: core
-      - name: Format check contrib
-        run: uv run ruff format --check .
-        working-directory: contrib
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make fmt-check
 
   # ---------------------------------------------------------------------------
   # Lint — code quality
@@ -98,28 +87,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.13"
-          enable-cache: true
-          cache-dependency-glob: |
-            core/uv.lock
-            contrib/uv.lock
-      - name: Sync core
-        run: uv sync --all-packages --no-progress
-        working-directory: core
-      - name: Sync contrib
-        run: uv sync --all-packages --no-progress
-        working-directory: contrib
-      - name: Lint core
-        run: uv run ruff check .
-        working-directory: core
-      - name: Lint contrib
-        run: uv run ruff check .
-        working-directory: contrib
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make lint
 
   # ---------------------------------------------------------------------------
-  # Type check — strict mypy on opted-in packages
+  # Type check — strict mypy
   # ---------------------------------------------------------------------------
   typecheck:
     name: Type Check
@@ -129,28 +103,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.13"
-          enable-cache: true
-          cache-dependency-glob: |
-            core/uv.lock
-            contrib/uv.lock
-      - name: Sync core
-        run: uv sync --all-packages --no-progress
-        working-directory: core
-      - name: Sync contrib
-        run: uv sync --all-packages --no-progress
-        working-directory: contrib
-      - name: Type check core
-        run: uv run mypy
-        working-directory: core
-      - name: Type check contrib
-        run: uv run mypy
-        working-directory: contrib
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make typecheck
 
   # ---------------------------------------------------------------------------
-  # Test — pytest with coverage (fail_under = 85 configured in pyproject.toml)
+  # Test — pytest with coverage floors from pyproject.toml
   # ---------------------------------------------------------------------------
   test:
     name: Test (Python ${{ matrix.python-version }})
@@ -164,41 +123,17 @@ jobs:
         python-version: ["3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: ${{ matrix.python-version }}
-          enable-cache: true
-          cache-dependency-glob: |
-            core/uv.lock
-            contrib/uv.lock
-      - name: Sync core
-        run: uv sync --all-packages --no-progress
-        working-directory: core
-      - name: Sync contrib
-        run: uv sync --all-packages --no-progress
-        working-directory: contrib
-      - name: Verify core lockfile is up-to-date
-        run: uv lock --check
-        working-directory: core
-        continue-on-error: true
-      - name: Verify contrib lockfile is up-to-date
-        run: uv lock --check
-        working-directory: contrib
-        continue-on-error: true
-      - name: Test core
-        run: uv run pytest --cov --cov-report=xml:../core-coverage.xml --cov-report=term-missing
-        working-directory: core
-      - name: Test contrib
-        run: uv run pytest --cov --cov-report=xml:../contrib-coverage.xml --cov-report=term-missing
-        working-directory: contrib
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make test-coverage COV_ARGS=--cov-report=xml
       - name: Upload coverage
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         with:
-          files: core-coverage.xml,contrib-coverage.xml
+          files: core/coverage.xml,contrib/coverage.xml
           flags: python-${{ matrix.python-version }}
           fail_ci_if_error: false
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   # ---------------------------------------------------------------------------
   # Architecture — layer dependency compliance via import-linter
@@ -206,30 +141,39 @@ jobs:
   architecture:
     name: Architecture
     needs: [changes]
-    if: needs.changes.outputs.python-code == 'true' && (github.event_name == 'merge_group' || github.event_name == 'push')
+    if: needs.changes.outputs.python-code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.13"
-          enable-cache: true
-          cache-dependency-glob: |
-            core/uv.lock
-            contrib/uv.lock
-      - name: Sync core
-        run: uv sync --all-packages --no-progress
-        working-directory: core
-      - name: Sync contrib
-        run: uv sync --all-packages --no-progress
-        working-directory: contrib
-      - name: Architecture check core
-        run: uv run lint-imports
-        working-directory: core
-      - name: Architecture check contrib
-        run: uv run lint-imports
-        working-directory: contrib
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make arch
+
+  # ---------------------------------------------------------------------------
+  # Repository — hooks, secrets (full history), Markdown, links, workflows, agent guard
+  # ---------------------------------------------------------------------------
+  repository:
+    name: Repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-uv
+      - run: make repo-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # ---------------------------------------------------------------------------
+  # Security — dependency vulnerabilities, licenses, SAST
+  # ---------------------------------------------------------------------------
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
 
   # ---------------------------------------------------------------------------
   # Gate: Aggregate status for branch protection
@@ -237,23 +181,10 @@ jobs:
   ci-status:
     name: CI Status
     if: always()
-    needs: [changes, format, lint, typecheck, test, architecture]
+    needs: [changes, format, lint, typecheck, test, architecture, repository, security]
     runs-on: ubuntu-latest
+    permissions: {}
     steps:
-      - name: Evaluate results
-        run: |
-          results=(
-            "${{ needs.changes.result }}"
-            "${{ needs.format.result }}"
-            "${{ needs.lint.result }}"
-            "${{ needs.typecheck.result }}"
-            "${{ needs.test.result }}"
-            "${{ needs.architecture.result }}"
-          )
-          for r in "${results[@]}"; do
-            if [[ "$r" == "failure" || "$r" == "cancelled" ]]; then
-              echo "::error::CI failed — one or more jobs did not succeed."
-              exit 1
-            fi
-          done
-          echo "All CI checks passed ✓"
+      - name: Fail when any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

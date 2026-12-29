@@ -1,81 +1,47 @@
+# Every ecosystem waits out a cooldown so a compromised release can be withdrawn before it reaches us.
+# Security updates are not delayed.
 version: 2
 updates:
-  # ── GitHub Actions ──────────────────────────────────────────────────────────
   - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "09:00"
-      timezone: "Etc/UTC"
-    commit-message:
-      prefix: "ci"
-    labels:
-      - "dependencies"
-      - "ci"
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: "weekly", day: "friday", time: "09:00", timezone: "Etc/UTC" }
+    commit-message: { prefix: "ci" }
+    labels: ["dependencies", "ci"]
+    cooldown: { default-days: 7 }
     groups:
       actions:
-        patterns:
-          - "*"
+        patterns: ["*"]
 
-  # ── Python (uv / pip) — workspace root + every package ──────────────────────
-  # The wildcard globs auto-discover foundation and contrib packages so new ones
-  # are picked up without editing this file.
-  - package-ecosystem: "pip"
-    directories:
-      - "/"                  # root pyproject.toml
-      - "/core/packages/*"   # foundation workspace packages
-      - "/contrib/pykit-*"   # flat contrib adapter packages
-    schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "09:00"
-      timezone: "Etc/UTC"
-    commit-message:
-      prefix: "deps"
-      include: "scope"
-    labels:
-      - "dependencies"
-      - "python"
+  - package-ecosystem: "uv"
+    directories: ["/core", "/contrib"]
+    schedule: { interval: "weekly", day: "friday", time: "09:00", timezone: "Etc/UTC" }
+    commit-message: { prefix: "deps", include: "scope" }
+    labels: ["dependencies", "python"]
     open-pull-requests-limit: 15
-    cooldown:
-      default-days: 3
-      semver-major-days: 14
-      semver-minor-days: 7
+    cooldown: { default-days: 7, semver-major-days: 14 }
     groups:
       pydantic:
-        patterns:
-          - "pydantic"
-          - "pydantic-*"
-          - "pydantic_*"
+        patterns: ["pydantic", "pydantic-*", "pydantic_*"]
       otel:
-        patterns:
-          - "opentelemetry-*"
+        patterns: ["opentelemetry-*"]
       grpc:
-        patterns:
-          - "grpcio"
-          - "grpcio-*"
-          - "protobuf"
+        patterns: ["grpcio", "grpcio-*", "protobuf"]
       sqlalchemy:
-        patterns:
-          - "sqlalchemy"
-          - "asyncpg"
-          - "alembic"
+        patterns: ["sqlalchemy", "asyncpg", "alembic"]
       aws:
-        patterns:
-          - "boto3"
-          - "botocore"
-          - "aiobotocore"
+        patterns: ["boto3", "botocore", "aiobotocore"]
       tooling:
-        patterns:
-          - "ruff"
-          - "mypy"
-          - "pytest"
-          - "pytest-*"
-          - "import-linter"
-          - "pip-audit"
-      # Security updates always ship in their own PR (fast lane).
+        patterns: ["ruff", "mypy", "pytest", "pytest-*", "hypothesis", "import-linter", "pip-audit", "pip-licenses", "bandit", "cosmic-ray", "pre-commit"]
       security-updates:
         applies-to: security-updates
-        patterns:
-          - "*"
+        patterns: ["*"]
+
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule: { interval: "weekly", day: "friday", time: "09:00", timezone: "Etc/UTC" }
+    commit-message: { prefix: "ci" }
+    labels: ["dependencies", "ci"]
+    cooldown: { default-days: 7 }
+    groups:
+      hooks:
+        patterns: ["*"]

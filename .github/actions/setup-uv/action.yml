@@ -1,0 +1,19 @@
+name: Set up uv
+description: Install the pinned uv and Python versions used by every workflow.
+
+inputs:
+  enable-cache:
+    description: Passed to setup-uv; "auto" disables caching for tag and release runs.
+    default: auto
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        version: "0.14.0"
+        python-version: "3.13"
+        enable-cache: ${{ inputs.enable-cache }}
+        cache-dependency-glob: |
+          core/uv.lock
+          contrib/uv.lock

@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,20 +26,18 @@ jobs:
     name: Benchmark
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write  # benchmark comments
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
-          python-version: "3.13"
+          persist-credentials: false
 
-      - name: Install core dependencies
-        run: uv sync --all-packages
-        working-directory: core
+      - uses: ./.github/actions/setup-uv
 
-      - name: Install contrib dependencies
-        run: uv sync --all-packages
-        working-directory: contrib
+      - name: Install dependencies
+        run: make sync
 
       - name: Run core benchmarks
         run: |
