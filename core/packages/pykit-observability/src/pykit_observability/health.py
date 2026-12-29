@@ -3,25 +3,8 @@
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
-from enum import StrEnum
 
-
-class HealthStatus(StrEnum):
-    """Health state of a service or component."""
-
-    HEALTHY = "healthy"
-    DEGRADED = "degraded"
-    UNHEALTHY = "unhealthy"
-
-
-@dataclass(frozen=True)
-class ComponentHealth:
-    """Health state of an individual component."""
-
-    name: str
-    status: HealthStatus
-    message: str = ""
+from pykit_component import Health, HealthStatus
 
 
 class ServiceHealth:
@@ -34,7 +17,7 @@ class ServiceHealth:
     def __init__(self, service: str, version: str = "") -> None:
         self._service = service
         self._version = version
-        self._components: dict[str, ComponentHealth] = {}
+        self._components: dict[str, Health] = {}
         self._lock = threading.Lock()
 
     @property
@@ -48,19 +31,19 @@ class ServiceHealth:
     def register(self, name: str) -> None:
         """Register a component for health tracking (initially healthy)."""
         with self._lock:
-            self._components[name] = ComponentHealth(name=name, status=HealthStatus.HEALTHY)
+            self._components[name] = Health(name=name, status=HealthStatus.HEALTHY)
 
     def update(self, name: str, status: HealthStatus, message: str = "") -> None:
         """Update the health status of a registered component."""
         with self._lock:
-            self._components[name] = ComponentHealth(name=name, status=status, message=message)
+            self._components[name] = Health(name=name, status=status, message=message)
 
     def is_healthy(self) -> bool:
         """Return True if all components are healthy."""
         with self._lock:
             return all(c.status == HealthStatus.HEALTHY for c in self._components.values())
 
-    def status(self) -> dict[str, ComponentHealth]:
+    def status(self) -> dict[str, Health]:
         """Return a snapshot of all component health states."""
         with self._lock:
             return dict(self._components)

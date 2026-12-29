@@ -439,6 +439,38 @@ class TestEngineConcurrency:
 # ---------------------------------------------------------------------------
 
 
+class TestExplicitEdges:
+    @pytest.mark.asyncio
+    async def test_edge_predecessors_feed_inputs_and_skip_dependents(self) -> None:
+        class Echo(SimpleNode):
+            async def execute(self, inputs: dict[str, Any]) -> Any:
+                return inputs.get("a")
+
+        ok = Graph()
+        ok.add_node(SimpleNode(name="a", _return_value=1))
+        ok.add_node(Echo(name="b"))
+        ok.add_edge("a", "b")
+        result = await Engine().execute(ok)
+        assert result.states["b"].result == 1
+
+        failing = Graph()
+        failing.add_node(SimpleNode(name="a", _side_effect=RuntimeError("boom")))
+        failing.add_node(SimpleNode(name="b"))
+        failing.add_edge("a", "b")
+        result = await Engine(EngineConfig(failure_policy=FailurePolicy.SKIP_DEPENDENTS)).execute(failing)
+        assert result.states["b"].status == NodeStatus.SKIPPED
+
+    @pytest.mark.asyncio
+    async def test_timeout_fails_running_nodes(self) -> None:
+        graph = Graph()
+        graph.add_node(SimpleNode(name="slow", _delay=5))
+
+        result = await Engine(EngineConfig(timeout=0.02)).execute(graph)
+
+        assert result.states["slow"].status == NodeStatus.FAILED
+        assert isinstance(result.states["slow"].error, TimeoutError)
+
+
 class TestDataclassDefaults:
     def test_engine_config_defaults(self) -> None:
         cfg = EngineConfig()

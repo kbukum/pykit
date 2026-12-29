@@ -47,6 +47,10 @@ class Graph:
         self._edges[from_name].add(to_name)
         self._reverse[to_name].add(from_name)
 
+    def predecessors(self, name: str) -> set[str]:
+        """Return the nodes that must run before *name*: edges and declared dependencies."""
+        return self._reverse[name] | set(self._nodes[name].dependencies)
+
     def validate(self) -> None:
         """Validate the graph: check for cycles and missing dependencies."""
         # Check that all declared dependencies exist

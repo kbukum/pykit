@@ -1,4 +1,4 @@
-"""pykit_workload.config — Configuration and factory registry."""
+"""pykit_workload.config — Configuration and manager registry."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pykit_workload.manager import Manager
-
-_factories: dict[str, Callable[..., Manager]] = {}
 
 
 @dataclass
@@ -22,15 +20,20 @@ class WorkloadConfig:
             raise ValueError("workload: provider is required")
 
 
-def register_factory(name: str, factory: Callable[..., Manager]) -> None:
-    """Register a manager factory for a named provider."""
-    _factories[name] = factory
+class ManagerRegistry:
+    """Injected registry of workload manager factories."""
 
+    def __init__(self) -> None:
+        self._factories: dict[str, Callable[..., Manager]] = {}
 
-def create_manager(cfg: WorkloadConfig, provider_cfg: Any = None) -> Manager:
-    """Create a manager instance using the registered factory for the configured provider."""
-    cfg.validate()
-    factory = _factories.get(cfg.provider)
-    if factory is None:
-        raise ValueError(f"workload: unsupported provider {cfg.provider!r}")
-    return factory(cfg, provider_cfg)
+    def register(self, name: str, factory: Callable[..., Manager]) -> None:
+        """Register a manager factory for a named provider."""
+        self._factories[name] = factory
+
+    def create(self, cfg: WorkloadConfig, provider_cfg: Any = None) -> Manager:
+        """Create a manager using the factory for the configured provider."""
+        cfg.validate()
+        factory = self._factories.get(cfg.provider)
+        if factory is None:
+            raise ValueError(f"workload: unsupported provider {cfg.provider!r}")
+        return factory(cfg, provider_cfg)
